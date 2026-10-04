@@ -464,10 +464,11 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
                 </Field>
               )}
               <p className="line-info small">
-                {prices && <strong>{formatCents(prices.paidCents)}</strong>}
+                {/* My share in bold; the full price paid next to it when the line is split. */}
+                {prices && <strong>{formatCents(Math.round(shareCents(prices.paidCents, peopleOf(line))))}</strong>}
                 {prices && peopleOf(line) > 1 && (
                   <span>
-                    la mia parte {formatCents(Math.round(shareCents(prices.paidCents, peopleOf(line))))} (÷{peopleOf(line)})
+                    la mia parte di {formatCents(prices.paidCents)} (÷{peopleOf(line)})
                   </span>
                 )}
                 {prices?.perKilo && product && (
@@ -542,11 +543,11 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
 
       <div className="savebar">
         <div>
-          <span className="muted small">Totale</span>
-          <strong data-testid="receipt-total">{formatCents(totalCents)}</strong>
+          <span className="muted small">{isShared ? "La mia parte" : "Totale"}</span>
+          <strong data-testid="receipt-total">{formatCents(myShareCents)}</strong>
           {isShared && (
-            <span className="small" data-testid="receipt-my-share">
-              la mia parte {formatCents(myShareCents)}
+            <span className="small" data-testid="receipt-full-total">
+              scontrino intero {formatCents(totalCents)}
             </span>
           )}
           {invalidCount > 0 && (

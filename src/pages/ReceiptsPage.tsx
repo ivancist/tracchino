@@ -93,7 +93,7 @@ export function ReceiptsPage() {
           <section key={date} className="day">
             <h2 className="day-title">
               <span>{formatIsoDate(date)}</span>
-              <span>{formatCents(items.reduce((s, r) => s + r.totalCents, 0))}</span>
+              <span>{formatCents(items.reduce((s, r) => s + r.myShareCents, 0))}</span>
             </h2>
             <ul className="list">
               {items.map((r) => (
@@ -106,11 +106,12 @@ export function ReceiptsPage() {
                         {r.itemCount} {r.itemCount === 1 ? "prodotto" : "prodotti"}
                         {r.totalPrintedCents != null && r.totalPrintedCents !== r.totalCents && " · ⚠ totale diverso dallo scontrino"}
                         {r.myShareCents !== r.totalCents && (
-                          <span data-testid="receipt-row-share"> · la mia parte {formatCents(r.myShareCents)}</span>
+                          <span data-testid="receipt-row-full"> · scontrino intero {formatCents(r.totalCents)}</span>
                         )}
                       </span>
                     </span>
-                    <strong data-testid="receipt-row-total">{formatCents(r.totalCents)}</strong>
+                    {/* My share (the whole receipt when not split): what the day cost me. */}
+                    <strong data-testid="receipt-row-total">{formatCents(r.myShareCents)}</strong>
                   </Link>
                 </li>
               ))}
