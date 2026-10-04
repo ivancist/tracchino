@@ -5,8 +5,8 @@ Ultimo aggiornamento: 2026-10-04 (spesa divisa tra più persone)
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `346e75b`** (versione Worker `371e9b5c`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
-- Migrazioni applicate in produzione: `0000`…`0008` (ultime: `0007_stock_adjustments`, `0008_piece_weight`). Backup pre-migrazione in `backups/` (gitignored).
+- **Produzione = `main` = `49fc453`** (versione Worker `679d09d8`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- Migrazioni applicate in produzione: `0000`…`0009` (ultime: `0008_piece_weight`, `0009_receipt_split`). Backup pre-migrazione in `backups/` (gitignored).
 - **Prossimo passo, chiesto dall'utente: rivedere la UI della sezione Diario** (`src/pages/DiaryPage.tsx`, `src/components/DiaryEntryForm.tsx`, `RepeatMealForm.tsx`). Chiedere all'utente cosa vuole cambiare prima di progettare.
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
@@ -359,7 +359,7 @@ Richiesta dell'utente: alcuni scontrini si dividono tra N persone, con prodotti 
 - UI: "Spesa divisa tra" sotto le righe, "Per quante persone" in ogni riga (Solo mio … N persone) solo se N > 1, "la mia parte" nella riga, nella barra del totale e nell'elenco.
 - Bug trovato dai test: `median` non arrotondava con un numero dispari di valori (innocuo finché i valori erano interi).
 - Test: 505 Vitest (`test/routes/split.test.ts`, valori a mano; arrotondamento unico 33,33 + 33,33 → 67), 56 e2e (`e2e/split.spec.ts`, date 1935–1945). Mutazioni (scorta senza divisione, divisore della riga ignorato, nessun controllo riga ≤ scontrino) rilevate.
-- **Non ancora in produzione**: serve la migrazione 0009 (backup → migrate → deploy) con l'ok dell'utente.
+- In produzione dal 2026-10-04, con l'ok dell'utente: backup `backups/d1-2026-10-04-pre-0009.sql`, migrazione applicata (7 scontrini a 1 persona, 57 righe con `split_count` null, conteggi invariati), fast-forward di `main` a `49fc453`, deploy (versione `679d09d8`), smoke test → 302.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").
