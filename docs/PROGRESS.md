@@ -5,7 +5,7 @@ Ultimo aggiornamento: 2026-10-04 (spesa divisa tra più persone)
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `49fc453`** (versione Worker `679d09d8`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- **Produzione = `main` = `43b48f3`** (versione Worker `1eebf6fd`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0009` (ultime: `0008_piece_weight`, `0009_receipt_split`). Backup pre-migrazione in `backups/` (gitignored).
 - **Prossimo passo, chiesto dall'utente: rivedere la UI della sezione Diario** (`src/pages/DiaryPage.tsx`, `src/components/DiaryEntryForm.tsx`, `RepeatMealForm.tsx`). Chiedere all'utente cosa vuole cambiare prima di progettare.
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
@@ -357,7 +357,7 @@ Richiesta dell'utente: alcuni scontrini si dividono tra N persone, con prodotti 
 - Migrazione `0009_receipt_split` (solo additiva): `receipts.split_count` NOT NULL DEFAULT 1, `receipt_items.split_count` nullable. Validazione in Zod: 1–20, riga ≤ scontrino; una riga uguale allo scontrino si salva `null` (segue lo scontrino se cambia).
 - `MY_SHARE_SQL` in `worker/routes/receipts.ts`: spesa (giorni, settimane, totale storico) e "Dove vanno i soldi" sulla mia parte; elenco e dettaglio scontrino con `myShareCents`. `estimateStock` divide gli acquisti per `people`. €/kg, confronto negozi e costo per grammo invariati.
 - UI: "Spesa divisa tra" sotto le righe, "Per quante persone" in ogni riga (Solo mio … N persone) solo se N > 1, "la mia parte" nella riga, nella barra del totale e nell'elenco.
-- Poi, su richiesta dell'utente: in grassetto la mia parte (riga, barra del totale, elenco e totale del giorno), con "scontrino intero X" accanto. e2e dell'elenco con risposta finta (uno scontrino del 1935–1945 non è nella prima pagina); mutazione (totale del giorno sullo scontrino intero) rilevata. 505 Vitest, 58 e2e.
+- Poi, su richiesta dell'utente: in grassetto la mia parte (riga, barra del totale, elenco e totale del giorno), con "scontrino intero X" accanto. e2e dell'elenco con risposta finta (uno scontrino del 1935–1945 non è nella prima pagina); mutazione (totale del giorno sullo scontrino intero) rilevata. 505 Vitest, 58 e2e. In produzione (solo codice): `43b48f3`, smoke test → 302.
 - Bug trovato dai test: `median` non arrotondava con un numero dispari di valori (innocuo finché i valori erano interi).
 - Test: 505 Vitest (`test/routes/split.test.ts`, valori a mano; arrotondamento unico 33,33 + 33,33 → 67), 56 e2e (`e2e/split.spec.ts`, date 1935–1945). Mutazioni (scorta senza divisione, divisore della riga ignorato, nessun controllo riga ≤ scontrino) rilevate.
 - In produzione dal 2026-10-04, con l'ok dell'utente: backup `backups/d1-2026-10-04-pre-0009.sql`, migrazione applicata (7 scontrini a 1 persona, 57 righe con `split_count` null, conteggi invariati), fast-forward di `main` a `49fc453`, deploy (versione `679d09d8`), smoke test → 302.
