@@ -126,7 +126,8 @@ export const pantryRoutes = new Hono<AppEnv>()
       d1.prepare("select distinct date from diary_entries where date between ? and ?").bind(from, today),
       d1
         .prepare(
-          `select ri.product_id as productId, r.date, r.created_at as createdAt, ri.price_paid_cents as paidCents, ri.packages, ri.pieces, ri.amount
+          `select ri.product_id as productId, r.date, r.created_at as createdAt, ri.price_paid_cents as paidCents, ri.packages, ri.pieces, ri.amount,
+                  coalesce(ri.split_count, r.split_count) as people
              from receipt_items ri join receipts r on r.id = ri.receipt_id
             where ri.product_id in ${SCOPE}
             order by r.date, r.id, ri.id`,
@@ -147,8 +148,8 @@ export const pantryRoutes = new Hono<AppEnv>()
     const latestAdjustment = new Map((adjustments!.results as (StockAdjustment & { productId: number })[]).map((a) => [a.productId, a]));
     const eatenBy = new Map<number, PantryConsumption[]>();
     for (const e of diary!.results as (PantryConsumption & { productId: number })[]) eatenBy.set(e.productId, [...(eatenBy.get(e.productId) ?? []), e]);
-    const boughtBy = new Map<number, (Purchase & { createdAt: number })[]>();
-    for (const p of purchases!.results as (Purchase & { productId: number; createdAt: number })[]) {
+    const boughtBy = new Map<number, (Purchase & { createdAt: number; people: number })[]>();
+    for (const p of purchases!.results as (Purchase & { productId: number; createdAt: number; people: number })[]) {
       boughtBy.set(p.productId, [...(boughtBy.get(p.productId) ?? []), p]);
     }
 

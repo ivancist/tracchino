@@ -202,3 +202,26 @@ describe("monthlyUse", () => {
     });
   });
 });
+
+describe("estimateStock with split purchases", () => {
+  it("counts only my share: 1 kg yogurt split in 2 → 500 g, minus 200 g eaten → 300 g", () => {
+    const s = estimateStock(
+      [{ date: "2026-09-01", packages: 1, pieces: null, amount: null, people: 2 }],
+      [{ date: "2026-09-02", amount: 200 }],
+      { unit: "g", packageAmount: 1000, avgPieceAmount: null },
+      "2026-09-03",
+    );
+    expect(s).toMatchObject({ amount: 300, estimated: false });
+  });
+
+  it("rounds once at the end: 3 × (100 g ÷ 3) = 100 g, not 99", () => {
+    const line = { pieces: null, packages: null, amount: 100, people: 3 };
+    const s = estimateStock(
+      [1, 2, 3].map((d) => ({ ...line, date: `2026-09-0${d}` })),
+      [],
+      { unit: "g", packageAmount: null, avgPieceAmount: null },
+      "2026-09-03",
+    );
+    expect(s!.amount).toBe(100);
+  });
+});

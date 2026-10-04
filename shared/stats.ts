@@ -7,12 +7,12 @@ export function mean(values: readonly number[]): number | null {
   return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
 }
 
-/** Median (average of the two middle values for an even count, rounded); null for no data. */
+/** Median (average of the two middle values for an even count), rounded to the cent; null for no data. */
 export function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid]! : Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
+  return Math.round(sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2);
 }
 
 export type DayTotal = { date: string; totalCents: number };
@@ -30,7 +30,8 @@ export type SpendingSummary = {
 };
 
 /**
- * Spending per day and per ISO week over [from, to], counting days and weeks without purchases as 0
+ * Spending per day and per ISO week over [from, to] (`byDate` may hold fractional cents: my share of split receipts),
+ * counting days and weeks without purchases as 0
  * (PLAN §8: statistics over all calendar days and all weeks). `complete` only marks partial edge weeks for display.
  */
 export function summarizeSpending(byDate: ReadonlyMap<string, number>, from: string, to: string): SpendingSummary {
@@ -46,12 +47,13 @@ export function summarizeSpending(byDate: ReadonlyMap<string, number>, from: str
 
   const dayValues = days.map((d) => d.totalCents);
   const weekValues = weeks.map((w) => w.totalCents);
+  // Shares of split receipts are fractional cents: every figure is rounded once, from unrounded sums.
   return {
     from,
     to,
-    totalCents: dayValues.reduce((a, b) => a + b, 0),
-    days,
-    weeks,
+    totalCents: Math.round(dayValues.reduce((a, b) => a + b, 0)),
+    days: days.map((d) => ({ ...d, totalCents: Math.round(d.totalCents) })),
+    weeks: weeks.map((w) => ({ ...w, totalCents: Math.round(w.totalCents) })),
     daily: { mean: mean(dayValues), median: median(dayValues), count: dayValues.length },
     weekly: {
       mean: mean(weekValues),

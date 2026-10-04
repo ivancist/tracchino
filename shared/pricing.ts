@@ -48,6 +48,14 @@ export function pricePaidCents(priceFullCents: number, discountCents: number): n
   return priceFullCents - discountCents;
 }
 
+/**
+ * My share of a line split among `people` (1 = all mine), unrounded: sums of shares are rounded once, at the end, so they
+ * match the total divided. Unit prices (€/kg, €/pz) always use the full price paid, never the share.
+ */
+export function shareCents(paidCents: number, people: number): number {
+  return paidCents / people;
+}
+
 /** Price per 1000 g/ml in cents, rounded. null if the amount is unknown. */
 export function perKiloCents(paidCents: number, amount: number | null): number | null {
   if (amount == null || amount <= 0) return null;

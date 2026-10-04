@@ -105,6 +105,9 @@ export function ReceiptsPage() {
                       <span className="muted small">
                         {r.itemCount} {r.itemCount === 1 ? "prodotto" : "prodotti"}
                         {r.totalPrintedCents != null && r.totalPrintedCents !== r.totalCents && " · ⚠ totale diverso dallo scontrino"}
+                        {r.myShareCents !== r.totalCents && (
+                          <span data-testid="receipt-row-share"> · la mia parte {formatCents(r.myShareCents)}</span>
+                        )}
                       </span>
                     </span>
                     <strong data-testid="receipt-row-total">{formatCents(r.totalCents)}</strong>

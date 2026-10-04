@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { LastPrice, MatchStatus, Product, ReceiptDetail, ScanResult } from "../../shared/api";
 import { formatIsoDate, todayRome } from "../../shared/dates";
 import { centsToInput, formatCents, parseEuroToCents } from "../../shared/money";
-import { perPackageCents, perPieceCents, shouldPrefillPrice, totalPieces, unitPrices } from "../../shared/pricing";
+import { perPackageCents, perPieceCents, shareCents, shouldPrefillPrice, totalPieces, unitPrices } from "../../shared/pricing";
 import { formatAmount, parseAmount, perKiloSuffix } from "../../shared/quantity";
-import { receiptInput, type ReceiptInput } from "../../shared/schemas";
+import { MAX_SPLIT, receiptInput, type ReceiptInput } from "../../shared/schemas";
 import { ProductForm } from "../components/ProductForm";
 import { ProductPicker } from "../components/ProductPicker";
 import { StoreForm } from "../components/StoreForm";
@@ -37,6 +37,8 @@ type Line = {
   pieces: string;
   amount: string;
   showDiscount: boolean;
+  /** People sharing this line, 1 to the receipt's count; null = the receipt's (never stored on the product, never prefilled). */
+  people: number | null;
   /** Scanned lines only: how the product was matched, and whether the user has confirmed or changed it. */
   scan: { status: MatchStatus; suggestedName: string | null; confirmed: boolean } | null;
 };
@@ -52,6 +54,7 @@ const emptyLine = (): Line => ({
   pieces: "",
   amount: "",
   showDiscount: false,
+  people: null,
   scan: null,
 });
 
@@ -66,6 +69,7 @@ function linesFrom(receipt: ReceiptDetail): Line[] {
     pieces: i.pieces != null ? String(i.pieces) : "",
     amount: i.amount != null ? String(i.amount) : "",
     showDiscount: i.discountCents > 0,
+    people: i.splitCount,
     scan: null,
   }));
 }
@@ -81,6 +85,7 @@ function linesFromScan(result: ScanResult): Line[] {
     pieces: l.pieces != null ? String(l.pieces) : "",
     amount: l.amount != null ? String(l.amount) : "",
     showDiscount: l.discountCents > 0,
+    people: null,
     scan: { status: l.status, suggestedName: l.suggestedName, confirmed: false },
   }));
 }
@@ -173,6 +178,7 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
     return printed != null ? centsToInput(printed) : "";
   });
   const [notes, setNotes] = useState(receipt?.notes ?? "");
+  const [split, setSplit] = useState(receipt?.splitCount ?? 1);
   const [lines, setLines] = useState<Line[]>(() =>
     receipt ? linesFrom(receipt) : scanned ? linesFromScan(scanned) : [emptyLine()],
   );
@@ -203,6 +209,20 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
     .filter(({ parsed: p }) => p.errors.length === 0)
     .reduce((sum, { parsed: p }) => sum + p.priceFullCents! - p.discountCents!, 0);
   const printedCents = totalPrinted ? parseEuroToCents(totalPrinted) : null;
+  const peopleOf = (line: Line) => line.people ?? split;
+  // My share: Σ paid / people on the same complete lines, rounded once (so it matches the total divided).
+  const myShareCents = Math.round(
+    filled
+      .filter(({ parsed: p }) => p.errors.length === 0)
+      .reduce((sum, { line, parsed: p }) => sum + shareCents(p.priceFullCents! - p.discountCents!, peopleOf(line)), 0),
+  );
+  const isShared = split > 1 || lines.some((l) => (l.people ?? 1) > 1);
+
+  /** Lines split among more people than the receipt's new count go back to inheriting it. */
+  function changeSplit(n: number) {
+    setSplit(n);
+    setLines((ls) => ls.map((l) => (l.people != null && l.people >= n ? { ...l, people: null } : l)));
+  }
 
   const updateLine = (key: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -242,6 +262,7 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
       totalPrintedCents: printedCents,
       notes,
       source: scanned ? "scan" : undefined,
+      splitCount: split,
       items: filled.map(({ line, parsed: p }) => ({
         productId: p.product!.id,
         rawText: line.rawText,
@@ -250,6 +271,7 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
         amount: p.amount,
         priceFullCents: p.priceFullCents!,
         discountCents: p.discountCents!,
+        splitCount: line.people,
       })),
     };
     // Same schema as the server: catches anything the per-line checks missed (e.g. an emptied date).
@@ -425,8 +447,29 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
                   + sconto
                 </button>
               )}
+              {split > 1 && (
+                <Field label="Per quante persone">
+                  <select
+                    className="input"
+                    aria-label={`Persone riga ${index + 1}`}
+                    value={peopleOf(line)}
+                    onChange={(e) => updateLine(line.key, { people: Number(e.target.value) === split ? null : Number(e.target.value) })}
+                  >
+                    {Array.from({ length: split }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n === 1 ? "Solo mio" : `${n} persone`}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
               <p className="line-info small">
                 {prices && <strong>{formatCents(prices.paidCents)}</strong>}
+                {prices && peopleOf(line) > 1 && (
+                  <span>
+                    la mia parte {formatCents(Math.round(shareCents(prices.paidCents, peopleOf(line))))} (÷{peopleOf(line)})
+                  </span>
+                )}
                 {prices?.perKilo && product && (
                   <span>
                     {prices.perKilo.source === "estimated" ? "≈ " : ""}
@@ -454,6 +497,23 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
       <button type="button" className="button" onClick={addLine}>
         + Aggiungi prodotto
       </button>
+
+      <Field
+        label="Spesa divisa tra"
+        hint={
+          split > 1
+            ? "Ogni riga vale per tutti; cambiala nella riga se la condividono meno persone. I prezzi restano quelli pagati."
+            : "Se dividi la spesa con altri, conta nelle statistiche solo la tua parte."
+        }
+      >
+        <select className="input" aria-label="Persone che dividono la spesa" value={split} onChange={(e) => changeSplit(Number(e.target.value))}>
+          {Array.from({ length: MAX_SPLIT }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              {n === 1 ? "Solo io" : `${n} persone`}
+            </option>
+          ))}
+        </select>
+      </Field>
 
       <details className="details" open={!!totalPrinted || !!notes}>
         <summary>Totale stampato e note</summary>
@@ -484,6 +544,11 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
         <div>
           <span className="muted small">Totale</span>
           <strong data-testid="receipt-total">{formatCents(totalCents)}</strong>
+          {isShared && (
+            <span className="small" data-testid="receipt-my-share">
+              la mia parte {formatCents(myShareCents)}
+            </span>
+          )}
           {invalidCount > 0 && (
             <span className="error small" data-testid="receipt-total-warning">
               {invalidCount === 1 ? "1 riga incompleta esclusa" : `${invalidCount} righe incomplete escluse`}

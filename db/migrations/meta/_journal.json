@@ -64,6 +64,13 @@
       "when": 1791037575116,
       "tag": "0008_piece_weight",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1791113260436,
+      "tag": "0009_receipt_split",
+      "breakpoints": true
     }
   ]
 }

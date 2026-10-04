@@ -14,7 +14,8 @@ export const URGENT_WITHIN_DAYS = 2;
 export const MIN_RATE_DAYS = 3;
 
 /** `createdAt` (ms) orders same-day records against a stock correction made that day. */
-export type PantryPurchase = ItemQuantity & { date: string; createdAt?: number };
+/** `people`: the purchase was split among them, so only 1/people of it is mine (1 or absent: all mine). */
+export type PantryPurchase = ItemQuantity & { date: string; createdAt?: number; people?: number };
 export type PantryConsumption = { date: string; amount: number; createdAt?: number; meal?: string };
 /** "On `date` I have `amount` g/ml left" (the owner shares meals and logs only their own portions). */
 export type StockAdjustment = { date: string; amount: number; createdAt: number };
@@ -31,7 +32,7 @@ export type Stock = {
 };
 
 /**
- * Stock on `today`. From the latest correction if there is one (records of that day count only if created after it),
+ * Stock on `today` (only my share of split purchases). From the latest correction if there is one (records of that day count only if created after it),
  * else from the first purchase recorded in the app (consumption before it came from older, unknown stock). Purchases
  * come before consumption on the same day. Stock never goes below 0: eating more than was bought means there was other,
  * unknown stock. null with neither a correction nor a purchase, or when a counted purchase has an unknown quantity.
@@ -45,18 +46,19 @@ export function estimateStock(
 ): Stock | null {
   const after = (r: { date: string; createdAt?: number }) =>
     r.date <= today && (!adjustment || r.date > adjustment.date || (r.date === adjustment.date && (r.createdAt ?? 0) > adjustment.createdAt));
-  const bought = purchases.filter(after).map((p) => ({ date: p.date, q: resolveAmount(p, product) }));
+  const bought = purchases.filter(after).map((p) => ({ date: p.date, q: resolveAmount(p, product), people: p.people ?? 1 }));
   if (bought.some((b) => b.q == null)) return null;
   if (!adjustment && bought.length === 0) return null;
   const since = adjustment?.date ?? bought.reduce((min, b) => (b.date < min ? b.date : min), bought[0]!.date);
 
   const events = [
-    ...bought.map((b) => ({ date: b.date, order: 0, delta: b.q!.amount })),
+    ...bought.map((b) => ({ date: b.date, order: 0, delta: b.q!.amount / b.people })),
     ...consumption.filter((c) => after(c) && c.date >= since).map((c) => ({ date: c.date, order: 1, delta: -c.amount })),
   ].sort((x, y) => x.date.localeCompare(y.date) || x.order - y.order);
   let amount = adjustment?.amount ?? 0;
   for (const e of events) amount = Math.max(0, amount + e.delta);
-  return { amount, estimated: bought.some((b) => b.q!.source === "estimated"), since, corrected: adjustment != null };
+  // A split purchase leaves fractions of a gram: rounded once, at the end.
+  return { amount: Math.round(amount), estimated: bought.some((b) => b.q!.source === "estimated"), since, corrected: adjustment != null };
 }
 
 export type Rate = {

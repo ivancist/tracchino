@@ -121,6 +121,8 @@ export const receipts = sqliteTable(
     source: text("source", { enum: RECEIPT_SOURCES }).notNull().default("manual"),
     photoKey: text("photo_key"),
     notes: text("notes"),
+    /** People the receipt is split among (1 = all mine). Validated 1–20 in Zod (migration 0009 is additive). */
+    splitCount: integer("split_count").notNull().default(1),
     createdAt: createdAt(),
   },
   (t) => [
@@ -151,6 +153,8 @@ export const receiptItems = sqliteTable(
     priceFullCents: integer("price_full_cents").notNull(),
     discountCents: integer("discount_cents").notNull().default(0),
     pricePaidCents: integer("price_paid_cents").notNull(),
+    /** People sharing this line, 1 to the receipt's split count; null = the receipt's. My share = paid / people. */
+    splitCount: integer("split_count"),
   },
   (t) => [
     index("receipt_items_receipt_idx").on(t.receiptId),

@@ -5,6 +5,7 @@ import { periodQuery, topProductsQuery } from "../../shared/schemas";
 import { avgIntervalDays, priceStatsByStore, purchaseFrequency, summarizeSpending } from "../../shared/stats";
 import type { AppEnv } from "../app";
 import { notFound, parseId, parseQuery } from "../http";
+import { MY_SHARE_SQL } from "./receipts";
 
 /** Spans longer than this are rejected: the per-day series would get pointlessly large. */
 const MAX_DAYS = 3700;
@@ -46,7 +47,8 @@ export const statsRoutes = new Hono<AppEnv>()
   .get("/spending", async (c) => {
     const query = parseQuery(c, periodQuery);
     const bounds = await c.env.DB.prepare(
-      "select min(r.date) as first, coalesce(sum(ri.price_paid_cents), 0) as total from receipts r left join receipt_items ri on ri.receipt_id = r.id",
+      `select min(r.date) as first, cast(round(coalesce(sum(${MY_SHARE_SQL}), 0)) as integer) as total
+         from receipts r left join receipt_items ri on ri.receipt_id = r.id`,
     ).first<{ first: string | null; total: number }>();
     const today = todayRome();
     const to = query.to ?? today;
@@ -56,7 +58,7 @@ export const statsRoutes = new Hono<AppEnv>()
     }
 
     const { results } = await c.env.DB.prepare(
-      `select r.date, sum(ri.price_paid_cents) as totalCents
+      `select r.date, sum(${MY_SHARE_SQL}) as totalCents
          from receipts r join receipt_items ri on ri.receipt_id = r.id
         where r.date between ? and ?
         group by r.date`,
@@ -76,14 +78,14 @@ export const statsRoutes = new Hono<AppEnv>()
     const { from, to, limit } = parseQuery(c, topProductsQuery);
     if (tooLong(from, to)) return c.json({ error: "invalid_input", message: "Periodo troppo lungo" }, 400);
     const { results } = await c.env.DB.prepare(
-      `select p.id as productId, p.name, p.brand, sum(ri.price_paid_cents) as totalCents, count(*) as purchases,
+      `select p.id as productId, p.name, p.brand, cast(round(sum(${MY_SHARE_SQL})) as integer) as totalCents, count(*) as purchases,
               count(distinct r.date) as days, min(r.date) as firstDate, max(r.date) as lastDate
          from receipt_items ri
          join receipts r on r.id = ri.receipt_id
          join products p on p.id = ri.product_id
         where (?1 is null or r.date >= ?1) and (?2 is null or r.date <= ?2)
         group by p.id
-        order by totalCents desc, purchases desc
+        order by sum(${MY_SHARE_SQL}) desc, purchases desc
         limit ?3`,
     )
       .bind(from ?? null, to ?? null, limit)

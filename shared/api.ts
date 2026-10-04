@@ -70,6 +70,10 @@ export type ReceiptSummary = {
   totalCents: number;
   totalPrintedCents: number | null;
   source: "manual" | "scan";
+  /** People the receipt is split among (1 = all mine). */
+  splitCount: number;
+  /** Σ paid / people per line, rounded once: what the receipt cost me. Equals totalCents when nothing is split. */
+  myShareCents: number;
 };
 
 export type ReceiptItem = {
@@ -87,6 +91,8 @@ export type ReceiptItem = {
   priceFullCents: number;
   discountCents: number;
   pricePaidCents: number;
+  /** People sharing this line; null = the receipt's split count. */
+  splitCount: number | null;
 };
 
 export type ReceiptDetail = Omit<ReceiptSummary, "itemCount" | "totalCents"> & {

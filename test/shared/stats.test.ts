@@ -204,3 +204,14 @@ describe("purchaseFrequency", () => {
     expect(purchaseFrequency([]).firstDate).toBeNull();
   });
 });
+
+describe("summarizeSpending with my share of split receipts (fractional cents)", () => {
+  it("rounds each figure once from unrounded sums", () => {
+    // Mon 7 → Wed 9 Sep 2026: 33.33 + 33.33 on day 1, 66.67 on day 3
+    const s = summarizeSpending(new Map([["2026-09-07", 200 / 3], ["2026-09-09", 200 / 3]]), "2026-09-07", "2026-09-09");
+    expect(s.days.map((d) => d.totalCents)).toEqual([67, 0, 67]);
+    expect(s.totalCents).toBe(133); // 133.33, not 67 + 67
+    expect(s.weeks.map((w) => w.totalCents)).toEqual([133]);
+    expect(s.daily).toMatchObject({ mean: 44, median: 67 }); // 44.44; median 66.67
+  });
+});

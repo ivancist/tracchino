@@ -10,10 +10,17 @@ import { shoppingListStatements } from "./shopping";
 
 type ReceiptBody = ReturnType<typeof receiptInput.parse>;
 
+/**
+ * My share of a line, unrounded: paid / people (the line's own split, else the receipt's). Needs `ri` and `r` in scope.
+ * Spending figures sum this and round once; unit prices (€/kg) keep using the full price paid.
+ */
+export const MY_SHARE_SQL = "(ri.price_paid_cents * 1.0 / coalesce(ri.split_count, r.split_count))";
+
 const SUMMARY_SELECT = `
   select r.id, r.date, r.store_id as storeId, s.name as storeName, ch.name as chainName,
-         r.total_printed_cents as totalPrintedCents, r.source, r.notes, r.photo_key as photoKey,
-         count(ri.id) as itemCount, coalesce(sum(ri.price_paid_cents), 0) as totalCents
+         r.total_printed_cents as totalPrintedCents, r.source, r.notes, r.photo_key as photoKey, r.split_count as splitCount,
+         count(ri.id) as itemCount, coalesce(sum(ri.price_paid_cents), 0) as totalCents,
+         cast(round(coalesce(sum(${MY_SHARE_SQL}), 0)) as integer) as myShareCents
     from receipts r
     join stores s on s.id = r.store_id
     join chains ch on ch.id = s.chain_id
@@ -28,8 +35,8 @@ function itemStatements(d1: D1Database, items: ReceiptBody["items"], receiptId: 
   return items.map((item) => {
     const stmt = d1.prepare(
       `insert into receipt_items
-         (receipt_id, product_id, raw_text, packages, pieces, amount, price_full_cents, discount_cents, price_paid_cents)
-       values (${receiptIdSql}, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (receipt_id, product_id, raw_text, packages, pieces, amount, price_full_cents, discount_cents, price_paid_cents, split_count)
+       values (${receiptIdSql}, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const values = [
       item.productId,
@@ -40,6 +47,7 @@ function itemStatements(d1: D1Database, items: ReceiptBody["items"], receiptId: 
       item.priceFullCents,
       item.discountCents,
       pricePaidCents(item.priceFullCents, item.discountCents),
+      item.splitCount,
     ];
     return receiptId == null ? stmt.bind(...values) : stmt.bind(receiptId, ...values);
   });
@@ -100,7 +108,7 @@ export const receiptRoutes = new Hono<AppEnv>()
       `select ri.id, ri.product_id as productId, p.name as productName, p.brand as productBrand, p.unit,
               p.package_amount as packageAmount, p.avg_piece_amount as avgPieceAmount,
               ri.raw_text as rawText, ri.packages, ri.pieces, ri.amount, ri.price_full_cents as priceFullCents,
-              ri.discount_cents as discountCents, ri.price_paid_cents as pricePaidCents
+              ri.discount_cents as discountCents, ri.price_paid_cents as pricePaidCents, ri.split_count as splitCount
          from receipt_items ri
          join products p on p.id = ri.product_id
         where ri.receipt_id = ?
@@ -117,8 +125,8 @@ export const receiptRoutes = new Hono<AppEnv>()
     const d1 = c.env.DB;
     const [created] = await d1.batch<{ id: number }>([
       d1
-        .prepare("insert into receipts (store_id, date, total_printed_cents, notes, source) values (?, ?, ?, ?, ?) returning id")
-        .bind(input.storeId, input.date, input.totalPrintedCents, input.notes, input.source),
+        .prepare("insert into receipts (store_id, date, total_printed_cents, notes, source, split_count) values (?, ?, ?, ?, ?, ?) returning id")
+        .bind(input.storeId, input.date, input.totalPrintedCents, input.notes, input.source, input.splitCount),
       ...itemStatements(d1, input.items, null),
       ...aliasStatements(d1, input.storeId, input.items, true),
       // A new receipt takes what was bought off the shopping list (editing a saved receipt doesn't).
@@ -135,8 +143,8 @@ export const receiptRoutes = new Hono<AppEnv>()
     if (!exists) throw notFound("Scontrino non trovato");
     await d1.batch([
       d1
-        .prepare("update receipts set store_id = ?, date = ?, total_printed_cents = ?, notes = ? where id = ?")
-        .bind(input.storeId, input.date, input.totalPrintedCents, input.notes, id),
+        .prepare("update receipts set store_id = ?, date = ?, total_printed_cents = ?, notes = ?, split_count = ? where id = ?")
+        .bind(input.storeId, input.date, input.totalPrintedCents, input.notes, input.splitCount, id),
       d1.prepare("delete from receipt_items where receipt_id = ?").bind(id),
       ...itemStatements(d1, input.items, id),
       ...aliasStatements(d1, input.storeId, input.items, false),

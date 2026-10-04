@@ -20,6 +20,9 @@ const requiredText = (max: number) => z.string().trim().min(1, "Obbligatorio").m
 const positiveInt = z.number().int().positive();
 const optionalPositiveInt = positiveInt.nullish().transform((v) => v ?? null);
 const cents = z.number().int().min(0).max(100_000_00);
+/** People a receipt (or one of its lines) is split among. */
+export const MAX_SPLIT = 20;
+const splitCount = z.number().int().min(1, "Almeno 1 persona").max(MAX_SPLIT, `Al massimo ${MAX_SPLIT} persone`);
 
 export const idParam = z.coerce.number().int().positive();
 
@@ -89,6 +92,8 @@ export const receiptItemInput = z
     amount: optionalPositiveInt,
     priceFullCents: cents,
     discountCents: cents.default(0),
+    /** People sharing this line (1 = only mine); null = the receipt's split count. */
+    splitCount: splitCount.nullish().transform((v) => v ?? null),
   })
   .refine((i) => i.discountCents <= i.priceFullCents, {
     message: "Lo sconto supera il prezzo",
@@ -96,15 +101,27 @@ export const receiptItemInput = z
   });
 export type ReceiptItemInput = z.input<typeof receiptItemInput>;
 
-export const receiptInput = z.object({
-  storeId: positiveInt,
-  date: isoDate,
-  totalPrintedCents: cents.nullish().transform((v) => v ?? null),
-  notes: optionalText(500),
-  /** "scan": lines carry the printed text, which becomes a per-chain alias on save. */
-  source: z.enum(["manual", "scan"]).default("manual"),
-  items: z.array(receiptItemInput).min(1, "Aggiungi almeno un prodotto").max(300),
-});
+export const receiptInput = z
+  .object({
+    storeId: positiveInt,
+    date: isoDate,
+    totalPrintedCents: cents.nullish().transform((v) => v ?? null),
+    notes: optionalText(500),
+    /** "scan": lines carry the printed text, which becomes a per-chain alias on save. */
+    source: z.enum(["manual", "scan"]).default("manual"),
+    /** People the receipt is split among; each line inherits it unless it states its own (1 to this). */
+    splitCount: splitCount.default(1),
+    items: z.array(receiptItemInput).min(1, "Aggiungi almeno un prodotto").max(300),
+  })
+  .superRefine((r, ctx) => {
+    r.items.forEach((item, i) => {
+      if (item.splitCount != null && item.splitCount > r.splitCount) {
+        ctx.addIssue({ code: "custom", message: `Una riga non può essere divisa tra più di ${r.splitCount} persone`, path: ["items", i, "splitCount"] });
+      }
+    });
+  })
+  // A line split like the receipt inherits it (and follows it if the receipt's count changes later).
+  .transform((r) => ({ ...r, items: r.items.map((i) => (i.splitCount === r.splitCount ? { ...i, splitCount: null } : i)) }));
 export type ReceiptInput = z.input<typeof receiptInput>;
 
 /** A saved serving of a product: "1 banana" = 120 g, "1 vasetto" = 125 g. */

@@ -1,7 +1,7 @@
 # Stato di avanzamento
 
 Leggere questo file all'inizio di una nuova sessione, insieme a `CLAUDE.md` e `PLAN.md`.
-Ultimo aggiornamento: 2026-10-03 (giorno in corso anche nella Dieta)
+Ultimo aggiornamento: 2026-10-04 (spesa divisa tra più persone)
 
 ## Riprendere da qui
 
@@ -22,7 +22,7 @@ Ultimo aggiornamento: 2026-10-03 (giorno in corso anche nella Dieta)
   - più scontrini per l'eval;
   - Workers AI rimandato;
   - bundle > 500 kB (facoltativo).
-- e2e: ogni spec usa date e tag propri (Statistiche 2000–2019, Diario 1946–1989, Analisi 1902–1934, tag casuali). I nuovi spec che scrivono dati devono fare lo stesso.
+- e2e: ogni spec usa date e tag propri (Statistiche 2000–2019, Diario 1946–1989, Spesa divisa 1935–1945, Analisi 1902–1934, tag casuali). I nuovi spec che scrivono dati devono fare lo stesso.
 
 ## Fasi
 
@@ -350,6 +350,16 @@ Richieste dell'utente dopo la riorganizzazione.
 - Test: 488 Vitest (solo colazione → escluso, media n.d.; con pranzo e cena → 815,8 kcal), 54 e2e. Mutazione (oggi mai escluso) rilevata.
 - In produzione dal 2026-10-03 (solo codice): fast-forward di `main` a `346e75b`, deploy, smoke test → 302.
 - Prossimo passo chiesto dall'utente: la UI della sezione Diario.
+
+## Spesa divisa tra più persone (branch `receipt-split`, 2026-10-04)
+
+Richiesta dell'utente: alcuni scontrini si dividono tra N persone, con prodotti solo suoi; né i prezzi né le uscite devono essere falsati. Regole in PLAN §3 ("Spesa divisa").
+- Migrazione `0009_receipt_split` (solo additiva): `receipts.split_count` NOT NULL DEFAULT 1, `receipt_items.split_count` nullable. Validazione in Zod: 1–20, riga ≤ scontrino; una riga uguale allo scontrino si salva `null` (segue lo scontrino se cambia).
+- `MY_SHARE_SQL` in `worker/routes/receipts.ts`: spesa (giorni, settimane, totale storico) e "Dove vanno i soldi" sulla mia parte; elenco e dettaglio scontrino con `myShareCents`. `estimateStock` divide gli acquisti per `people`. €/kg, confronto negozi e costo per grammo invariati.
+- UI: "Spesa divisa tra" sotto le righe, "Per quante persone" in ogni riga (Solo mio … N persone) solo se N > 1, "la mia parte" nella riga, nella barra del totale e nell'elenco.
+- Bug trovato dai test: `median` non arrotondava con un numero dispari di valori (innocuo finché i valori erano interi).
+- Test: 505 Vitest (`test/routes/split.test.ts`, valori a mano; arrotondamento unico 33,33 + 33,33 → 67), 56 e2e (`e2e/split.spec.ts`, date 1935–1945). Mutazioni (scorta senza divisione, divisore della riga ignorato, nessun controllo riga ≤ scontrino) rilevate.
+- **Non ancora in produzione**: serve la migrazione 0009 (backup → migrate → deploy) con l'ok dell'utente.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").
