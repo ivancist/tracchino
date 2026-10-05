@@ -1,7 +1,7 @@
 # Stato di avanzamento
 
 Leggere questo file all'inizio di una nuova sessione, insieme a `CLAUDE.md` e `PLAN.md`.
-Ultimo aggiornamento: 2026-10-04 (spesa divisa tra più persone)
+Ultimo aggiornamento: 2026-10-05 (icona dell'app)
 
 ## Riprendere da qui
 
@@ -361,6 +361,16 @@ Richiesta dell'utente: alcuni scontrini si dividono tra N persone, con prodotti 
 - Bug trovato dai test: `median` non arrotondava con un numero dispari di valori (innocuo finché i valori erano interi).
 - Test: 505 Vitest (`test/routes/split.test.ts`, valori a mano; arrotondamento unico 33,33 + 33,33 → 67), 56 e2e (`e2e/split.spec.ts`, date 1935–1945). Mutazioni (scorta senza divisione, divisore della riga ignorato, nessun controllo riga ≤ scontrino) rilevate.
 - In produzione dal 2026-10-04, con l'ok dell'utente: backup `backups/d1-2026-10-04-pre-0009.sql`, migrazione applicata (7 scontrini a 1 persona, 57 righe con `split_count` null, conteggi invariati), fast-forward di `main` a `49fc453`, deploy (versione `679d09d8`), smoke test → 302.
+
+## Icona dell'app (2026-10-05)
+
+- Originale dell'utente in `assets/icon.png` (1080 px, sfondo trasparente con un'area bianca residua attorno al tacchino). Le versioni in `public/` sono su sfondo bianco, generate con ImageMagick nel container:
+  - `favicon.png` 48 px, ritaglio stretto (800 px) per restare leggibile;
+  - `apple-touch-icon.png` 180 px, `icons/icon-192.png` e `icons/icon-512.png` (ritaglio di 860 px);
+  - `icons/maskable-512.png`, tela intera: il disegno occupa il 73%, dentro la zona sicura dell'80%.
+- `public/manifest.webmanifest` (standalone, `start_url` `/`, colori del tema). In `index.html` il manifest ha `crossorigin="use-credentials"`: tutto il sito è dietro Access e senza il cookie la richiesta del manifest verrebbe reindirizzata al login.
+- e2e `e2e/icon.spec.ts`: file serviti come PNG/JSON e non come pagina della SPA (mutazione: favicon mancante → rilevata). 505 Vitest, 60 e2e.
+- Da verificare sull'iPhone: l'icona nella schermata Home ("Aggiungi a Home").
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").
