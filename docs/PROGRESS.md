@@ -5,9 +5,9 @@ Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `7ac49d9`** (versione Worker `3542fc24`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
-- Migrazioni applicate in produzione: `0000`…`0009` (ultime: `0008_piece_weight`, `0009_receipt_split`). Backup pre-migrazione in `backups/` (gitignored).
-- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) sul branch `suggestions`; poi i passi 2–5.
+- **Produzione = `main` = `9cb4fe7`** (versione Worker `8391e58b`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- Migrazioni applicate in produzione: `0000`…`0010` (ultime: `0009_receipt_split`, `0010_suggestion_dismissals`). Backup pre-migrazione in `backups/` (gitignored).
+- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; prossimo: passo 2 (schema degli alimenti e migrazione).
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
@@ -379,6 +379,7 @@ Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dat
 - Migrazione `0010_suggestion_dismissals` (solo una tabella nuova): `POST /api/pantry/:id/dismiss` `{ mode: "later" | "never" }`; uno scontrino nuovo che compra il prodotto cancella la riga; l'unione di prodotti la sposta.
 - UI: "Non ora" / "Non suggerire" su una riga propria; ordine entro 2 giorni → Finiti → entro una settimana; primi 5 e "Mostra tutti (N)".
 - Test: 515 Vitest (regola dei 3 giorni / 14 giorni ai confini, segnato finito, Non ora 7 giorni, Non suggerire, riacquisto, 400/404, unione, cascade), 60 e2e ×2 (Kefir "Non ora"). Mutazioni (regola della frequenza tolta, riacquisto che non annulla) rilevate.
+- In produzione dal 2026-10-12, con l'ok dell'utente: backup `backups/d1-2026-10-12-pre-0010.sql`, migrazione applicata (tabella vuota, conteggi invariati), fast-forward di `main` a `9cb4fe7`, deploy (versione `8391e58b`), smoke test (`/`, `/spesa`, `/api/me`, `/api/pantry`, POST dismiss) → 302.
 - Ambiente: un primo giro di e2e aveva timeout casuali nel barcode; dopo il riavvio del dev server 60/60 due volte (Worker vecchio, come in "Note operative"). Il D1 locale ha circa 4.800 prodotti degli e2e.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
