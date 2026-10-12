@@ -1,7 +1,7 @@
 # Stato di avanzamento
 
 Leggere questo file all'inizio di una nuova sessione, insieme a `CLAUDE.md` e `PLAN.md`.
-Ultimo aggiornamento: 2026-10-05 (icona dell'app)
+Ultimo aggiornamento: 2026-10-12 (margine dell'icona)
 
 ## Riprendere da qui
 
@@ -365,9 +365,8 @@ Richiesta dell'utente: alcuni scontrini si dividono tra N persone, con prodotti 
 ## Icona dell'app (2026-10-05)
 
 - Originale dell'utente in `assets/icon.png` (1080 px, sfondo trasparente con un'area bianca residua attorno al tacchino). Le versioni in `public/` sono su sfondo bianco, generate con ImageMagick nel container:
-  - `favicon.png` 48 px, ritaglio stretto (800 px) per restare leggibile;
-  - `apple-touch-icon.png` 180 px, `icons/icon-192.png` e `icons/icon-512.png` (ritaglio di 860 px);
-  - `icons/maskable-512.png`, tela intera: il disegno occupa il 73%, dentro la zona sicura dell'80%.
+  - tutte dalla tela intera, come la maskable (scelta dell'utente, 2026-10-12: più margine bianco): il disegno occupa il 73%, dentro la zona sicura dell'80%;
+  - `favicon.png` 48 px, `apple-touch-icon.png` 180 px, `icons/icon-192.png`, `icons/icon-512.png`, `icons/maskable-512.png`.
 - `public/manifest.webmanifest` (standalone, `start_url` `/`, colori del tema). In `index.html` il manifest ha `crossorigin="use-credentials"`: tutto il sito è dietro Access e senza il cookie la richiesta del manifest verrebbe reindirizzata al login.
 - e2e `e2e/icon.spec.ts`: file serviti come PNG/JSON e non come pagina della SPA (mutazione: favicon mancante → rilevata). 505 Vitest, 60 e2e.
 - Da verificare sull'iPhone: l'icona nella schermata Home ("Aggiungi a Home").
