@@ -145,19 +145,19 @@ describe("/api/pantry", () => {
     expect(t).toMatchObject({ packagesPerMonth: null, costPerMonthCents: null, suggested: false }); // one meal: no monthly projection
   });
 
-  it("finished and eaten on 3 days, last 13 days ago → suggested; last 14 days ago → not", async () => {
+  it("finished and eaten on 3 days of the last 14 → suggested; eaten only before them → not", async () => {
     await api.receipt({ storeId, date: day(-20), items: [{ productId: tuna, priceFullCents: 357, packages: 3 }] });
-    for (const d of [-17, -15, -13]) await api.post("/api/diary", { date: day(d), meal: "pranzo", productId: tuna, amount: 112 });
+    for (const d of [-13, -12, -11]) await api.post("/api/diary", { date: day(d), meal: "pranzo", productId: tuna, amount: 112 });
     const t = async () => (await api.get<PantryItem[]>("/api/pantry")).body.find((i) => i.productId === tuna)!;
-    expect(await t()).toMatchObject({ stock: { amount: 0 }, rate: { eatenDays: 3, lastEaten: day(-13) }, forecast: { urgency: "finished" }, suggested: true });
-    // The same, a day earlier: eaten last 14 days ago (today is the 14th day back's +13)
+    expect(await t()).toMatchObject({ stock: { amount: 0 }, rate: { eatenDays: 3, lastEaten: day(-11) }, forecast: { urgency: "finished" }, suggested: true });
+    // The same, a few days earlier: outside the 14-day window, no consumption → not suggested
     await resetDb();
     api = await createTestApi();
     storeId = await api.store();
     tuna = await api.product({ name: "Tonno", unit: "g", packageAmount: 112 });
     await api.receipt({ storeId, date: day(-20), items: [{ productId: tuna, priceFullCents: 357, packages: 3 }] });
-    for (const d of [-18, -16, -14]) await api.post("/api/diary", { date: day(d), meal: "pranzo", productId: tuna, amount: 112 });
-    expect(await t()).toMatchObject({ stock: { amount: 0 }, rate: { eatenDays: 3, lastEaten: day(-14) }, suggested: false });
+    for (const d of [-16, -15, -14]) await api.post("/api/diary", { date: day(d), meal: "pranzo", productId: tuna, amount: 112 });
+    expect(await t()).toMatchObject({ stock: { amount: 0 }, rate: null, suggested: false });
   });
 
   it("'Non ora' hides a suggestion for a week, 'Non suggerire' until bought again; buying brings both back", async () => {

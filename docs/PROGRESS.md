@@ -408,6 +408,10 @@ Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dat
 - Test: 534 Vitest (proposte con AI finta e filtri, unione che preserva i valori, 404/400/409/429/502/503, scorte per alimento calcolate a mano: 400 + 300 = 700 g a 200 g/giorno → 3,5 giorni; costo 2960 c; marca vecchia finita con la nuova in casa → non suggerito), 66 e2e ×2 (proposta finta → unione con un escluso, rifiuto). Mutazioni (unione senza valori propri, consumo o scorta della sola variante principale) rilevate.
 - `security-auditor`: SECURE, 4 LOW. Corretti: tetto proprio per le proposte (prima condiviso con `ai_calls`), controllo esplicito del nome prima dell'unione. Accettati: la quota si consuma anche se il modello fallisce (come per le scansioni); i nomi dei prodotti nel prompt possono al massimo sbagliare i gruppi, che vanno sempre confermati.
 
+## Consumo pesato su 14 giorni (2026-10-13)
+
+Segnalazione dell'utente: burro di arachidi (unito al peanut butter) "finisce in 4 giorni" con 200 g, 50 g a pasto, ma da una settimana ne usa 30 g. Causa: media su 30 giorni (530 g / 13 giorni = 40,8 g) e mediana a pasto con 7 pasti da 50 g su 13. Ora finestra di 14 giorni con pesi lineari (oggi 14 … 13 giorni fa 1), media e mediane pesate (`dayWeight`, `weightedMedian` in `shared/pantry.ts`): 36,2 g al giorno, 30 g a pasto, finisce tra 5 giorni. Test ricalcolati a mano (tonno 2240/46, riso 3500/46 e 4900/60), caso reale del burro di arachidi; mutazione (pesi uguali) rilevata. 536 Vitest, 66 e2e.
+
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").
 2. Workers AI come riserva della scansione: rimandato (PLAN §5).

@@ -10,6 +10,7 @@ import {
   isReliable,
   monthlyUse,
   suggestedPackages,
+  weightedMedian,
   worthSuggesting,
   type PantryConsumption,
   type Rate,
@@ -123,10 +124,13 @@ describe("consumptionRate", () => {
     expect(isReliable(consumptionRate([{ date: TODAY, amount: 224 }], LOGGED, TODAY)!)).toBe(false); // 1 day
     expect(isReliable(consumptionRate([{ date: "2026-10-01", amount: 224 }], LOGGED, TODAY)!)).toBe(false); // 1/10, 2/10 (today not over)
     expect(isReliable(consumptionRate([{ date: "2026-09-30", amount: 224 }], LOGGED, TODAY)!)).toBe(true); // 30/9, 1/10, 2/10
-    // The owner's tuna, eaten on 29/9: 224 g over 29/9…2/10 = 56 g/day (today, not over yet and without tuna, doesn't count)
-    expect(consumptionRate([{ date: "2026-09-29", amount: 224 }], LOGGED, TODAY)).toEqual({ perDay: 56, typicalDay: 224, typicalMeal: 224, days: 4, eatenDays: 1, lastEaten: "2026-09-29" });
-    // Once today's main meals are logged it counts: 224 g / 5 days
-    expect(consumptionRate([{ date: "2026-09-29", amount: 224 }], LOGGED, TODAY, 30, true)?.perDay).toBe(44.8);
+    // The owner's tuna, eaten on 29/9, over 29/9…2/10 (today, not over yet and without tuna, doesn't count). Weights: 29/9 = 10,
+    // 30/9 = 11, 1/10 = 12, 2/10 = 13 (today = 14) → 10 × 224 / 46 = 48.70 g/day
+    const tuna = consumptionRate([{ date: "2026-09-29", amount: 224 }], LOGGED, TODAY)!;
+    expect(tuna).toMatchObject({ typicalDay: 224, typicalMeal: 224, days: 4, eatenDays: 1, lastEaten: "2026-09-29" });
+    expect(tuna.perDay).toBeCloseTo(2240 / 46, 9);
+    // Once today's main meals are logged it counts: 2240 / 60 = 37.33
+    expect(consumptionRate([{ date: "2026-09-29", amount: 224 }], LOGGED, TODAY, 14, true)?.perDay).toBeCloseTo(2240 / 60, 9);
   });
 
   it("rice: 100 g at a meal on 3 of the 4 finished days → 100 g a meal; today counts only when over or when eaten", () => {
@@ -135,13 +139,18 @@ describe("consumptionRate", () => {
       { date: "2026-10-01", amount: 100, meal: "cena" },
       { date: "2026-10-02", amount: 100, meal: "pranzo" },
     ];
-    // Before dinner today: 29/9…2/10 → 300 g / 4 days; each meal with rice had 100 g
-    expect(consumptionRate(rice, LOGGED, TODAY)).toMatchObject({ perDay: 75, typicalMeal: 100, days: 4, eatenDays: 3 });
-    // Rice at dinner: today counts (eaten) → 400 g / 5 days, 4 days of 5
-    const dinner = [...rice, { date: TODAY, amount: 100, meal: "cena" }];
-    expect(consumptionRate(dinner, LOGGED, TODAY)).toMatchObject({ perDay: 80, typicalMeal: 100, days: 5, eatenDays: 4 });
-    // Day over without rice (breakfast, lunch, dinner logged): today counts → 300 g / 5 days
-    expect(consumptionRate(rice, LOGGED, TODAY, 30, true)).toMatchObject({ perDay: 60, days: 5, eatenDays: 3 });
+    // Before dinner today: 29/9…2/10 (weights 10, 11, 12, 13 = 46) → 100 × (10 + 12 + 13) / 46 = 76.09; each meal 100 g
+    const before = consumptionRate(rice, LOGGED, TODAY)!;
+    expect(before).toMatchObject({ typicalMeal: 100, days: 4, eatenDays: 3 });
+    expect(before.perDay).toBeCloseTo(3500 / 46, 9);
+    // Rice at dinner: today counts (eaten, weight 14) → 4900 / 60 = 81.67, 4 days of 5
+    const dinner = consumptionRate([...rice, { date: TODAY, amount: 100, meal: "cena" }], LOGGED, TODAY)!;
+    expect(dinner).toMatchObject({ typicalMeal: 100, days: 5, eatenDays: 4 });
+    expect(dinner.perDay).toBeCloseTo(4900 / 60, 9);
+    // Day over without rice (breakfast, lunch, dinner logged): today counts at 0 g → 3500 / 60 = 58.33
+    const over = consumptionRate(rice, LOGGED, TODAY, 14, true)!;
+    expect(over).toMatchObject({ days: 5, eatenDays: 3 });
+    expect(over.perDay).toBeCloseTo(3500 / 60, 9);
   });
 
   it("a meal sums its entries; the typical meal is the median of meals that had the product", () => {
@@ -155,15 +164,36 @@ describe("consumptionRate", () => {
       LOGGED,
       TODAY,
     );
-    expect(r?.typicalMeal).toBe(100); // meals: 100, 30, 120 → median 100
-    expect(r?.typicalDay).toBe(125); // days: 130, 120 → 125
+    expect(r?.typicalMeal).toBe(100); // meals: 30 (w 12), 100 (w 12), 120 (w 13) → half of 37 reached at 100
+    expect(r?.typicalDay).toBe(120); // days: 120 on 2/10 (w 13) outweighs 130 on 1/10 (w 12)
   });
 
-  it("only the last 30 days count; nothing eaten in them → null", () => {
-    const old = [{ date: "2026-09-03", amount: 500 }]; // 30 days before 3/10: outside (window is 4/9…3/10)
+  it("only the last 14 days count; nothing eaten in them → null", () => {
+    const old = [{ date: "2026-09-19", amount: 500 }]; // 14 days before 3/10: outside (window is 20/9…3/10)
     expect(consumptionRate(old, LOGGED, TODAY)).toBeNull();
-    expect(consumptionRate([{ date: "2026-09-04", amount: 300 }], ["2026-09-04", TODAY], TODAY)?.perDay).toBe(300); // today not over: 1 day
-    expect(consumptionRate([{ date: "2026-09-04", amount: 300 }], ["2026-09-04", TODAY], TODAY, 30, true)?.perDay).toBe(150);
+    expect(consumptionRate([{ date: "2026-09-20", amount: 300 }], ["2026-09-20", TODAY], TODAY)?.perDay).toBe(300); // today not over: 1 day
+    // Today over: 20/9 weighs 1, today 14 → 300 / 15
+    expect(consumptionRate([{ date: "2026-09-20", amount: 300 }], ["2026-09-20", TODAY], TODAY, 14, true)?.perDay).toBe(20);
+  });
+
+  it("recent days weigh more: the owner's peanut butter, 50 g a day then 30 g for 6 days → 36.2 g a day, 30 g a meal", () => {
+    // Today 13/10 (not over, none eaten yet): 30/9…6/10 at 50 g (weights 1…7), 7/10…12/10 at 30 g (weights 8…13)
+    const pb = [...eachDay("2026-09-30", "2026-10-06").map((date) => ({ date, amount: 50, meal: "colazione" })), ...eachDay("2026-10-07", "2026-10-12").map((date) => ({ date, amount: 30, meal: "colazione" }))];
+    const r = consumptionRate(pb, eachDay("2026-09-30", "2026-10-12"), "2026-10-13")!;
+    // (50 × 28 + 30 × 63) / 91 = 3290 / 91; unweighted it was 530 / 13 = 40.8 with 50 g a meal
+    expect(r.perDay).toBeCloseTo(3290 / 91, 9);
+    expect(r).toMatchObject({ typicalMeal: 30, typicalDay: 30, days: 13, eatenDays: 13 });
+    // 200 g left: 5.5 days (was 4.9)
+    expect(forecast(200, r, "2026-10-13")).toMatchObject({ runOutDate: "2026-10-18", urgency: "week" });
+  });
+});
+
+describe("weightedMedian", () => {
+  it("is the plain median with equal weights; otherwise where half the weight is reached", () => {
+    expect(weightedMedian([1, 2, 3].map((value) => ({ value, weight: 1 })))).toBe(2);
+    expect(weightedMedian([100, 200].map((value) => ({ value, weight: 1 })))).toBe(150);
+    expect(weightedMedian([{ value: 50, weight: 28 }, { value: 30, weight: 63 }])).toBe(30);
+    expect(weightedMedian([{ value: 50, weight: 3 }, { value: 30, weight: 1 }])).toBe(50);
   });
 });
 

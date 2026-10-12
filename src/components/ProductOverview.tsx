@@ -106,7 +106,7 @@ export function StockSection({ product }: { product: Product }) {
               )}
             </>
           ) : (
-            <p className="muted">Nessun dato: non l'hai mangiato negli ultimi 30 giorni e non hai indicato la scorta.</p>
+            <p className="muted">Nessun dato: non l'hai mangiato negli ultimi 14 giorni e non hai indicato la scorta.</p>
           )}
           {item?.rate && (
             <>

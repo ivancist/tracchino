@@ -130,7 +130,7 @@ export function StatsPage() {
                   <Tile
                     label="Al mese, ai consumi attuali"
                     value={`${monthly.missing ? "≥ " : ""}${formatCents(monthly.cents)}`}
-                    hint={monthly.missing ? `dal diario degli ultimi 30 giorni; ${monthly.missing} prodotti senza costo o con pochi giorni` : "dal diario degli ultimi 30 giorni"}
+                    hint={monthly.missing ? `dal diario degli ultimi 14 giorni; ${monthly.missing} prodotti senza costo o con pochi giorni` : "dal diario degli ultimi 14 giorni"}
                   />
                 )}
               </div>

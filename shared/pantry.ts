@@ -1,10 +1,13 @@
 // Pantry forecast (phase 7): stock = purchases recorded in the app − diary consumption; how fast it goes; when to buy.
-import { addDays } from "./dates";
+import { addDays, daysBetween } from "./dates";
 import { costCents, type UnitCost } from "./diary";
 import { resolveAmount, type ItemQuantity, type ProductQuantityInfo } from "./pricing";
 
-/** Consumption rate window, in days up to today included. */
-export const CONSUMPTION_WINDOW_DAYS = 30;
+/**
+ * Consumption rate window, in days up to today included. Recent days weigh more: today 14, yesterday 13 … 13 days ago 1
+ * (the owner's habits change: 50 g of peanut butter a day, then 30 g for a week).
+ */
+export const CONSUMPTION_WINDOW_DAYS = 14;
 /** "Per month" means 30 days. */
 export const DAYS_PER_MONTH = 30;
 /** Suggest a product when it runs out within this many days. */
@@ -93,11 +96,11 @@ export function foodStock(variants: readonly { stock: Stock | null; counted: boo
 }
 
 export type Rate = {
-  /** Grams/ml eaten per logged day. */
+  /** Grams/ml eaten per logged day, recent days weighing more. */
   perDay: number;
-  /** Median grams/ml eaten on a day the product was eaten (e.g. tuna: 2 cans at a time). */
+  /** Weighted median grams/ml eaten on a day the product was eaten (e.g. tuna: 2 cans at a time). */
   typicalDay: number;
-  /** Median grams/ml eaten in one meal that has it (rice: 100 g each time, however many days pass in between). */
+  /** Weighted median grams/ml eaten in one meal that has it (rice: 100 g each time, however many days pass in between). */
   typicalMeal: number;
   /** Logged days the rate is computed on. */
   days: number;
@@ -107,17 +110,31 @@ export type Rate = {
   lastEaten: string;
 };
 
-const median = (values: number[]) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-};
+/**
+ * Weighted median: the value where the cumulative weight reaches half; exactly half → the mean with the next value
+ * (with equal weights, the plain median: [100, 200] → 150, [1, 2, 3] → 2).
+ */
+export function weightedMedian(items: readonly { value: number; weight: number }[]): number {
+  const sorted = [...items].sort((a, b) => a.value - b.value);
+  const half = sorted.reduce((s, x) => s + x.weight, 0) / 2;
+  let cumulative = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    cumulative += sorted[i]!.weight;
+    if (Math.abs(cumulative - half) < 1e-9 && i + 1 < sorted.length) return (sorted[i]!.value + sorted[i + 1]!.value) / 2;
+    if (cumulative > half) return sorted[i]!.value;
+  }
+  return sorted.at(-1)!.value;
+}
+
+/** Weight of a day in the consumption rate: today = windowDays, yesterday one less … the window's first day = 1. */
+export const dayWeight = (date: string, today: string, windowDays: number = CONSUMPTION_WINDOW_DAYS) => windowDays - daysBetween(date, today);
 
 /**
- * Consumption over the last CONSUMPTION_WINDOW_DAYS: grams eaten / diary days logged since the product was first eaten
- * in the window (yogurt 4 × 200 g on 4 logged days → 200 g/day). Days without a diary don't count, as in the diet
- * analysis. Today counts only once it is over in the diary (`todayComplete`: its main meals are logged) or if the
- * product was already eaten today: rice before dinner is not "not eaten today". null when not eaten in the window.
+ * Consumption over the last CONSUMPTION_WINDOW_DAYS: weighted mean of the grams eaten on each diary day logged since the
+ * product was first eaten in the window, a day weighing `dayWeight` (yogurt 200 g every day → 200 g/day, whatever the
+ * weights). Days without a diary don't count, as in the diet analysis; logged days without the product count as 0 g.
+ * Today counts only once it is over in the diary (`todayComplete`: its main meals are logged) or if the product was
+ * already eaten today: rice before dinner is not "not eaten today". null when not eaten in the window.
  */
 export function consumptionRate(
   consumption: readonly PantryConsumption[],
@@ -132,20 +149,23 @@ export function consumptionRate(
   const first = eaten.reduce((min, c) => (c.date < min ? c.date : min), eaten[0]!.date);
   const eatenToday = eaten.some((c) => c.date === today);
   const counted = (d: string) => d >= first && (d < today || (d === today && (todayComplete || eatenToday)));
-  const days = new Set([...loggedDays.filter(counted), ...eaten.map((c) => c.date)]).size;
+  const countedDays = new Set([...loggedDays.filter(counted), ...eaten.map((c) => c.date)]);
+  const days = countedDays.size;
 
   const byDay = new Map<string, number>();
-  const byMeal = new Map<string, number>();
+  const byMeal = new Map<string, { date: string; amount: number }>();
   for (const c of eaten) {
     byDay.set(c.date, (byDay.get(c.date) ?? 0) + c.amount);
     const meal = `${c.date}|${c.meal ?? ""}`;
-    byMeal.set(meal, (byMeal.get(meal) ?? 0) + c.amount);
+    byMeal.set(meal, { date: c.date, amount: (byMeal.get(meal)?.amount ?? 0) + c.amount });
   }
+  const weight = (d: string) => dayWeight(d, today, windowDays);
+  const totalWeight = [...countedDays].reduce((s, d) => s + weight(d), 0);
 
   return {
-    perDay: eaten.reduce((s, c) => s + c.amount, 0) / days,
-    typicalDay: median([...byDay.values()]),
-    typicalMeal: median([...byMeal.values()]),
+    perDay: [...byDay].reduce((s, [d, g]) => s + weight(d) * g, 0) / totalWeight,
+    typicalDay: weightedMedian([...byDay].map(([d, g]) => ({ value: g, weight: weight(d) }))),
+    typicalMeal: weightedMedian([...byMeal.values()].map((m) => ({ value: m.amount, weight: weight(m.date) }))),
     days,
     eatenDays: byDay.size,
     lastEaten: [...byDay.keys()].reduce((max, d) => (d > max ? d : max)),
