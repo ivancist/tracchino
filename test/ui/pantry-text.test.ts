@@ -3,6 +3,7 @@ import type { PantryItem } from "../../shared/api";
 import { lastPriceText, leftText, stockText } from "../../shared/pantry-text";
 
 const item = (over: Partial<PantryItem>): PantryItem => ({
+  foodId: 1,
   productId: 1,
   name: "X",
   brand: null,
@@ -10,6 +11,7 @@ const item = (over: Partial<PantryItem>): PantryItem => ({
   packageAmount: null,
   avgPieceAmount: null,
   lastPurchase: null,
+  variants: [],
   rate: null,
   stock: null,
   forecast: null,

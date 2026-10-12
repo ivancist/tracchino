@@ -32,7 +32,7 @@ type NutritionKey = (typeof NUTRITION_KEYS)[number];
 type ParsedProduct = ReturnType<typeof productInput.parse>;
 type NutritionSource = "off" | "manual" | null;
 /** The values a variant has of its own or takes from its food. */
-type Values = Record<NutritionKey, number | null> & { avgPieceAmount: number | null; nutritionSource: NutritionSource };
+export type Values = Record<NutritionKey, number | null> & { avgPieceAmount: number | null; nutritionSource: NutritionSource };
 
 /**
  * Values after a write, with their nutrition source: none → null; a fresh Open Food Facts import (declared by the client)
@@ -49,9 +49,9 @@ function toValues(input: ParsedProduct, previous?: Values | null): Values {
 
 const hasValues = (v: Values) => v.avgPieceAmount != null || NUTRITION_KEYS.some((k) => v[k] != null);
 
-const VALUE_COLUMNS = `avg_piece_amount = ?, kcal_100 = ?, protein_100 = ?, fat_100 = ?, carbs_100 = ?, sugars_100 = ?,
+export const VALUE_COLUMNS = `avg_piece_amount = ?, kcal_100 = ?, protein_100 = ?, fat_100 = ?, carbs_100 = ?, sugars_100 = ?,
                        saturated_fat_100 = ?, fiber_100 = ?, salt_100 = ?, nutrition_source = ?`;
-const valueParams = (v: Values | null) =>
+export const valueParams = (v: Values | null) =>
   [
     v?.avgPieceAmount,
     v?.kcal100,
@@ -65,12 +65,12 @@ const valueParams = (v: Values | null) =>
     v?.nutritionSource,
   ].map((x) => x ?? null);
 
-const VALUES_SELECT = `avg_piece_amount as avgPieceAmount, kcal_100 as kcal100, protein_100 as protein100, fat_100 as fat100,
+export const VALUES_SELECT = `avg_piece_amount as avgPieceAmount, kcal_100 as kcal100, protein_100 as protein100, fat_100 as fat100,
        carbs_100 as carbs100, sugars_100 as sugars100, saturated_fat_100 as saturatedFat100, fiber_100 as fiber100,
        salt_100 as salt100, nutrition_source as nutritionSource`;
 
 /** g and pieces (weighed by the piece) can be variants of one food; ml can't mix with them. */
-const measureOf = (unit: string) => (unit === "ml" ? "ml" : "g");
+export const measureOf = (unit: string) => (unit === "ml" ? "ml" : "g");
 
 /** Foods left without variants go (their variants were moved, merged or deleted). */
 export const dropEmptyFoods = (d1: D1Database) =>

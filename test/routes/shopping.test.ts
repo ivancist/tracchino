@@ -314,3 +314,68 @@ describe("/api/pantry", () => {
     expect((await api.get<PantryItem[]>("/api/pantry")).body).toEqual([]);
   });
 });
+
+describe("/api/pantry per food (yogurt A 1 kg and B 500 g are one food)", () => {
+  const today = todayRome();
+  const day = (n: number) => addDays(today, n);
+  const food = async () => (await api.get<PantryItem[]>("/api/pantry")).body.find((i) => i.variants.some((v) => v.productId === yogurtA))!;
+
+  it("stock, consumption and forecast add up over the brands; each variant keeps its own stock", async () => {
+    await api.receipt({ storeId, date: day(-4), items: [{ productId: yogurtA, priceFullCents: 440, packages: 1 }] });
+    for (const d of [-3, -2, -1]) await api.post("/api/diary", { date: day(d), meal: "colazione", productId: yogurtA, amount: 200 });
+    await api.receipt({ storeId, date: day(-1), items: [{ productId: yogurtB, priceFullCents: 300, packages: 1 }] });
+    await api.post("/api/diary", { date: day(0), meal: "colazione", productId: yogurtB, amount: 200 });
+
+    const f = await food();
+    // A: 1000 − 600 = 400; B: 500 − 200 = 300 → 700 g. 800 g eaten over 4 logged days → 200 g/day → 3.5 days
+    expect(f).toMatchObject({
+      name: "Yogurt",
+      productId: yogurtB, // the last bought: what a suggestion adds
+      packageAmount: 500,
+      stock: { amount: 700, estimated: false, since: day(-4) },
+      rate: { perDay: 200, days: 4, eatenDays: 4 },
+      forecast: { daysLeft: 3.5, runOutDate: day(3), urgency: "week" },
+      suggestedPackages: 1, // 200 g a day / 500 g
+      suggested: true,
+    });
+    expect(f.variants.map((v) => [v.productId, v.stock?.amount])).toEqual([
+      [yogurtA, 400],
+      [yogurtB, 300],
+    ]);
+    // 6 kg a month at (440 + 300) c / 1.5 kg over both brands = 2960 c; 1 package of B every 2.5 days
+    expect(f).toMatchObject({ costPerMonthCents: 2960, packageEveryDays: 2.5, packagesPerMonth: 12 });
+  });
+
+  it("the old brand finished while the new one lasts: the food is not finished, nor suggested", async () => {
+    await api.receipt({ storeId, date: day(-6), items: [{ productId: yogurtB, priceFullCents: 300, packages: 1 }] });
+    for (const d of [-5, -4, -3, -2, -1]) await api.post("/api/diary", { date: day(d), meal: "colazione", productId: yogurtB, amount: 100 });
+    await api.receipt({ storeId, date: day(0), items: [{ productId: yogurtA, priceFullCents: 440, packages: 1 }] });
+    const f = await food();
+    expect(f.variants.find((v) => v.productId === yogurtB)?.stock?.amount).toBe(0);
+    // 1000 g at 100 g/day (500 g over 5 days): 10 days left
+    expect(f).toMatchObject({ stock: { amount: 1000 }, forecast: { daysLeft: 10, urgency: null }, suggested: false });
+  });
+
+  it("turning down a brand's suggestion hides the food; buying another brand brings it back; on the list via any brand", async () => {
+    await api.receipt({ storeId, date: day(-4), items: [{ productId: yogurtA, priceFullCents: 440, packages: 1 }] });
+    for (const d of [-3, -2, -1, 0]) await api.post("/api/diary", { date: day(d), meal: "colazione", productId: yogurtA, amount: 200 });
+    expect((await food()).suggested).toBe(true);
+    await api.post(`/api/pantry/${yogurtA}/dismiss`, { mode: "never" });
+    expect((await food()).suggested).toBe(false);
+    await api.receipt({ storeId, date: day(0), items: [{ productId: yogurtB, priceFullCents: 300, packages: 1 }] });
+    const { results } = await env.DB.prepare("select product_id from suggestion_dismissals").all();
+    expect(results).toEqual([]);
+
+    await api.post("/api/shopping-list", { productId: yogurtB });
+    expect((await food()).inList).toBe(true);
+  });
+
+  it("a variant never bought nor corrected doesn't make the food's stock unknown; one bought without quantity does", async () => {
+    await api.receipt({ storeId, date: day(-2), items: [{ productId: yogurtA, priceFullCents: 440, packages: 1 }] });
+    await api.post("/api/diary", { date: day(-1), meal: "colazione", productId: yogurtB, amount: 100 }); // B: eaten, never bought
+    expect((await food()).stock?.amount).toBe(1000);
+    const loose = await api.product({ name: "Yogurt sfuso", unit: "g", foodName: "Yogurt" });
+    await api.receipt({ storeId, date: day(-1), items: [{ productId: loose, priceFullCents: 200 }] }); // no quantity
+    expect((await food()).stock).toBeNull();
+  });
+});

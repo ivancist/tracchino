@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { formatAmount } from "../../shared/quantity";
 import { rankByQuery } from "../../shared/text";
 import { BarcodeScanner } from "../components/BarcodeScanner";
+import { FoodProposals } from "../components/FoodProposals";
 import type { BarcodeStart } from "../components/ProductForm";
 import { productLabel } from "../components/ProductPicker";
 import { ApiError, errorMessage } from "../api";
@@ -15,7 +16,8 @@ export function ProductsPage() {
   const products = useProducts();
   const [cost] = useState(storedCost);
   const pantry = usePantry(cost.mode, cost.windowDays);
-  const stockById = useMemo(() => new Map((pantry.data ?? []).map((i) => [i.productId, i])), [pantry.data]);
+  // Each product's own stock and price (its variant in the pantry, which is per food).
+  const stockById = useMemo(() => new Map((pantry.data ?? []).flatMap((i) => i.variants.map((v) => [v.productId, v] as const))), [pantry.data]);
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
   const [scanning, setScanning] = useState(false);
@@ -77,6 +79,7 @@ export function ProductsPage() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
+      {!query.trim() && <FoodProposals />}
       <QueryState isLoading={products.isLoading} error={products.error} />
       {products.data?.length === 0 && <p className="muted">Nessun prodotto: si creano anche direttamente dallo scontrino.</p>}
       <ul className="list">

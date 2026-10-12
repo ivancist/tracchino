@@ -19,6 +19,7 @@ import type {
   TopProduct,
   Product,
   Food,
+  FoodProposal,
   ReceiptDetail,
   ReceiptSummary,
   Store,
@@ -29,6 +30,8 @@ import type {
   DiaryBatchInput,
   DiaryEntryInput,
   DismissInput,
+  FoodMergeInput,
+  FoodRejectInput,
   PortionInput,
   ProductInput,
   ReceiptInput,
@@ -114,6 +117,10 @@ export const useSaveProduct = () =>
   useWrite(({ id, ...input }: ProductInput & { id?: number }) =>
     id ? api.patch<Created>(`/api/products/${id}`, input) : api.post<Created>("/api/products", input), catalog);
 export const useDeleteProduct = () => useWrite((id: number) => api.del(`/api/products/${id}`), catalog);
+/** Asks the AI for foods to merge (a model call: only on request, never on page load). */
+export const useFoodProposals = () => useMutation({ mutationFn: () => api.post<FoodProposal[]>("/api/foods/proposals", {}) });
+export const useMergeFoods = () => useWrite((input: FoodMergeInput) => api.post<Created>("/api/foods/merge", input), catalog);
+export const useRejectFoods = () => useWrite((input: FoodRejectInput) => api.post("/api/foods/rejections", input), catalog);
 export const useMergeProduct = () =>
   useWrite(({ fromId, intoId }: { fromId: number; intoId: number }) =>
     api.post<Created>(`/api/products/${fromId}/merge`, { intoId }), catalog);

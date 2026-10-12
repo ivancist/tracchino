@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import type { ProductInput, ReceiptInput, StoreInput } from "../../shared/schemas";
 import { createApp } from "../../worker/app";
+import type { AiFactory } from "../../worker/routes/scan";
 import { createFakeAccess } from "./access";
 
 export const BASE = "https://tracchino.example.workers.dev";
@@ -8,9 +9,9 @@ export const BASE = "https://tracchino.example.workers.dev";
 export type TestResponse<T = unknown> = { status: number; body: T };
 
 /** Authenticated client against the real app (fake Access issuer, real local D1). */
-export async function createTestApi() {
+export async function createTestApi(options: { ai?: AiFactory } = {}) {
   const access = await createFakeAccess();
-  const app = createApp({ keySet: access.keySet });
+  const app = createApp({ keySet: access.keySet, ...options });
   const token = await access.sign();
 
   async function call<T = unknown>(

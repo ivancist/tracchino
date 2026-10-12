@@ -47,7 +47,15 @@ export function sumNutrients(list: readonly Nutrients[]): Record<Nutrient, Total
 }
 
 /** A receipt line of the product, raw (prices in cents, quantities as typed). */
-export type Purchase = { date: string; paidCents: number; packages: number | null; pieces: number | null; amount: number | null };
+/** `product`: the purchase's own product, when purchases of several variants of a food are costed together. */
+export type Purchase = {
+  date: string;
+  paidCents: number;
+  packages: number | null;
+  pieces: number | null;
+  amount: number | null;
+  product?: ProductQuantityInfo;
+};
 
 /**
  * `average`: Σ paid / Σ quantity over the purchases of the last COST_WINDOW_DAYS up to the diary day, falling
@@ -83,7 +91,7 @@ export function unitCost(
   windowDays: number = COST_WINDOW_DAYS,
 ): UnitCost | null {
   const usable = purchases
-    .map((p) => ({ ...p, q: resolveAmount(p, product) }))
+    .map((p) => ({ ...p, q: resolveAmount(p, p.product ?? product) }))
     .filter((p): p is typeof p & { q: NonNullable<typeof p.q> } => p.q != null && p.q.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date)); // stable: same-day lines keep their order
   if (usable.length === 0) return null;

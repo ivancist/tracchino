@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { DiaryDay, Food, PriceStats, Product } from "../../shared/api";
+import type { DiaryDay, Food, FoodProposal, PriceStats, Product } from "../../shared/api";
+import { AiError, type FoodGroup, type FoodSummary, type ReceiptAi } from "../../worker/services/ai/types";
 import { createTestApi } from "../helpers/api";
 import { resetDb } from "../helpers/db";
 
@@ -139,5 +140,109 @@ describe("foods and variants", () => {
     expect(stats.purchases).toHaveLength(2);
     expect(stats.byStore[0]).toMatchObject({ purchases: 2, perKilo: { cents: 500, estimated: false, lines: 2 } }); // 500 c / 1 kg over both brands
     expect((await api.get("/api/stats/foods/999")).status).toBe(404);
+  });
+});
+
+describe("merge proposals", () => {
+  /** A model that returns `groups` and records what it was asked. */
+  function fakeAi(groups: FoodGroup[] | Error) {
+    const asked: FoodSummary[][] = [];
+    const ai: ReceiptAi = {
+      name: "fake",
+      extract: async () => {
+        throw new Error("unused");
+      },
+      chooseProducts: async () => [],
+      groupFoods: async (foods) => {
+        asked.push(foods);
+        if (groups instanceof Error) throw groups;
+        return groups;
+      },
+    };
+    return { ai, asked };
+  }
+  const foodOf = async (id: number) => (await product(id)).foodId;
+
+  it("asks the model with names, measure and products; keeps only valid groups of known foods", async () => {
+    const pb = await api.product({ name: "Peanut butter", brand: "Lidl", unit: "g" });
+    const crema = await api.product({ name: "Crema di arachidi", brand: "rossotono", unit: "g" });
+    const tonno = await api.product({ name: "Tonno al naturale", unit: "g" });
+    const latte = await api.product({ name: "Latte", unit: "ml" });
+    const [fPb, fCrema, fTonno, fLatte] = await Promise.all([pb, crema, tonno, latte].map(foodOf));
+    const { ai, asked } = fakeAi([
+      { name: "Crema di arachidi", foodIds: [fPb!, fCrema!, 9999] }, // unknown id dropped
+      { name: "Tonno", foodIds: [fTonno!] }, // alone: no proposal
+      { name: "Bevande", foodIds: [fTonno!, fLatte!] }, // g with ml: dropped
+      { name: "Doppio", foodIds: [fCrema!, fTonno!] }, // crema already proposed: tonno alone remains
+    ]);
+    const withAi = await createTestApi({ ai: () => ai });
+    const res = await withAi.post<FoodProposal[]>("/api/foods/proposals", {});
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      {
+        name: "Crema di arachidi",
+        foods: [
+          { id: fPb, name: "Peanut butter", products: [{ id: pb, name: "Peanut butter", brand: "Lidl" }] },
+          { id: fCrema, name: "Crema di arachidi", products: [{ id: crema, name: "Crema di arachidi", brand: "rossotono" }] },
+        ],
+      },
+    ]);
+    expect(asked[0]).toContainEqual({ id: fLatte, name: "Latte", measure: "ml", products: ["Latte"] });
+    expect(asked[0]).toContainEqual({ id: fPb, name: "Peanut butter", measure: "g", products: ["Peanut butter (Lidl)"] });
+
+    // Turned down: not proposed again; the crema is then free for the next group the model gives
+    expect((await api.post("/api/foods/rejections", { foodIds: [fCrema, fPb] })).status).toBe(204);
+    const again = (await withAi.post<FoodProposal[]>("/api/foods/proposals", {})).body;
+    expect(again.map((p) => [p.name, p.foods.map((f) => f.id)])).toEqual([["Doppio", [fCrema, fTonno]]]);
+  });
+
+  it("no AI → 503; a model error → 502 with its message; over 10 searches a day → 429", async () => {
+    await api.product({ name: "A", unit: "g" });
+    await api.product({ name: "B", unit: "g" });
+    expect((await (await createTestApi({ ai: () => null })).post("/api/foods/proposals", {})).status).toBe(503);
+    const broken = await createTestApi({ ai: () => fakeAi(new AiError("Limite gratuito del servizio AI raggiunto per oggi")).ai });
+    expect(await broken.post("/api/foods/proposals", {})).toEqual({ status: 502, body: expect.objectContaining({ message: "Limite gratuito del servizio AI raggiunto per oggi" }) });
+    // 10 a day, counted apart: the 10th passes, the 11th doesn't; scans' room is untouched
+    const ok = await createTestApi({ ai: () => fakeAi([]).ai });
+    await env.DB.prepare("update ai_usage set proposals = 9").run();
+    expect((await ok.post("/api/foods/proposals", {})).status).toBe(200);
+    expect((await ok.post("/api/foods/proposals", {})).status).toBe(429);
+    expect(await env.DB.prepare("select scans, proposals from ai_usage").first()).toEqual({ scans: 0, proposals: 11 });
+  });
+
+  it("merging keeps every product's known values: different ones become its own; none at all takes the food's", async () => {
+    const neogal = await api.product({ name: "Yogurt greco", brand: "Neogal", unit: "g", kcal100: 97, protein100: 9 });
+    const zero = await api.product({ name: "Yogurt greco 0%", brand: "rossotono", unit: "g", kcal100: 57, protein100: 10 });
+    const same = await api.product({ name: "Greek yogurt", unit: "g", kcal100: 97, protein100: 9 });
+    const none = await api.product({ name: "Yogurt greco Despar", unit: "g" });
+    const ids = await Promise.all([none, neogal, zero, same].map(foodOf));
+    const excluded = await api.product({ name: "Skyr", unit: "g" });
+    const fSkyr = await foodOf(excluded);
+
+    const res = await api.post<{ id: number }>("/api/foods/merge", { foodIds: ids, name: "Yogurt greco", excludedIds: [fSkyr] });
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(ids[1]); // the first with values (Neogal's), not the empty one listed first
+    expect(await product(neogal)).toMatchObject({ foodName: "Yogurt greco", variantCount: 4, ownValues: false, kcal100: 97 });
+    expect(await product(zero)).toMatchObject({ foodId: ids[1], ownValues: true, kcal100: 57, protein100: 10 });
+    expect(await product(same)).toMatchObject({ ownValues: false, kcal100: 97 });
+    expect(await product(none)).toMatchObject({ ownValues: false, kcal100: 97 });
+    expect((await foods()).map((f) => f.name)).toEqual(["Skyr", "Yogurt greco"]);
+    const { results } = await env.DB.prepare("select food_a as a, food_b as b from food_merge_rejections").all();
+    expect(results).toEqual([fSkyr! < ids[1]! ? { a: fSkyr, b: ids[1] } : { a: ids[1], b: fSkyr }]);
+  });
+
+  it("merge: unknown food 404; g with ml 400; a name taken by another food 409; excluded among merged 400", async () => {
+    const a = await foodOf(await api.product({ name: "Pasta", unit: "g" }));
+    const b = await foodOf(await api.product({ name: "Pasta corta", unit: "g" }));
+    const ml = await foodOf(await api.product({ name: "Latte", unit: "ml" }));
+    expect((await api.post("/api/foods/merge", { foodIds: [a, 9999], name: "X" })).status).toBe(404);
+    expect((await api.post("/api/foods/merge", { foodIds: [a, ml], name: "X" })).status).toBe(400);
+    expect((await api.post("/api/foods/merge", { foodIds: [a, b], name: "Latte" })).status).toBe(409);
+    expect((await api.post("/api/foods/merge", { foodIds: [a, b], name: "X", excludedIds: [b] })).status).toBe(400);
+    expect((await api.post("/api/foods/merge", { foodIds: [a], name: "X" })).status).toBe(400);
+    expect((await api.post("/api/foods/rejections", { foodIds: [a, 9999] })).status).toBe(404);
+    // The name of one of the merged foods is fine
+    expect((await api.post("/api/foods/merge", { foodIds: [a, b], name: "Pasta corta" })).status).toBe(200);
+    expect((await foods()).map((f) => f.name)).toEqual(["Latte", "Pasta corta"]);
   });
 });

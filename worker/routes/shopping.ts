@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { Created, PantryItem, ShoppingListItem } from "../../shared/api";
+import type { Created, PantryItem, PantryVariant, ShoppingListItem } from "../../shared/api";
 import { addDays, todayRome } from "../../shared/dates";
 import { unitCost, type Purchase } from "../../shared/diary";
 import {
@@ -7,6 +7,7 @@ import {
   consumptionRate,
   estimateStock,
   finishedForecast,
+  foodStock,
   forecast,
   isReliable,
   monthlyUse,
@@ -102,27 +103,39 @@ export const shoppingListRoutes = new Hono<AppEnv>()
     return c.body(null, 204);
   });
 
-type ProductRow = ProductQuantityInfo & { id: number; name: string; brand: string | null; unit: ProductUnit };
+type ProductRow = ProductQuantityInfo & { id: number; foodId: number; foodName: string; name: string; brand: string | null; unit: ProductUnit };
+type Bought = Purchase & { createdAt: number; people: number };
 
 /** Products the pantry covers: bought in the app, eaten in the window, or with a stock correction. */
 const SCOPE = `(select product_id from diary_entries where date between ?1 and ?2
                 union select product_id from stock_adjustments
                 union select product_id from receipt_items)`;
 
-/** /api/pantry — stock, forecast and monthly use of every product bought, eaten in the last 30 days or with a stock correction. */
+/**
+ * /api/pantry — per food (every variant together): stock, forecast, suggestion and monthly use of the foods bought,
+ * eaten in the last 30 days or with a stock correction; each variant's own stock and latest price.
+ */
 export const pantryRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
     const { costMode, windowDays } = parseQuery(c, pantryQuery);
     const today = todayRome();
     const from = addDays(today, -(CONSUMPTION_WINDOW_DAYS - 1));
     const d1 = c.env.DB;
+    // Every variant of a covered food, even one never bought nor eaten: it shows with no stock.
+    const FOOD_SCOPE = `(select id from products where food_id in (select food_id from products where id in ${SCOPE}))`;
     const [products, diary, logged, purchases, adjustments, list, dismissals] = await d1.batch<unknown>([
       d1
-        .prepare(`select id, name, brand, unit, package_amount as packageAmount, avg_piece_amount as avgPieceAmount from product_facts where id in ${SCOPE}`)
+        .prepare(
+          `select p.id, p.food_id as foodId, f.name as foodName, p.name, p.brand, p.unit, p.package_amount as packageAmount,
+                  p.avg_piece_amount as avgPieceAmount
+             from product_facts p join foods f on f.id = p.food_id
+            where p.id in ${FOOD_SCOPE}
+            order by p.id`,
+        )
         .bind(from, today),
       // Every entry of those products: stock counts consumption since the first purchase or correction, which may be older.
       d1
-        .prepare(`select product_id as productId, date, meal, amount, created_at as createdAt from diary_entries where date <= ?2 and product_id in ${SCOPE}`)
+        .prepare(`select product_id as productId, date, meal, amount, created_at as createdAt from diary_entries where date <= ?2 and product_id in ${FOOD_SCOPE}`)
         .bind(from, today),
       d1.prepare("select distinct date from diary_entries where date between ? and ?").bind(from, today),
       d1
@@ -130,8 +143,8 @@ export const pantryRoutes = new Hono<AppEnv>()
           `select ri.product_id as productId, r.date, r.created_at as createdAt, ri.price_paid_cents as paidCents, ri.packages, ri.pieces, ri.amount,
                   coalesce(ri.split_count, r.split_count) as people
              from receipt_items ri join receipts r on r.id = ri.receipt_id
-            where ri.product_id in ${SCOPE}
-            order by r.date, r.id, ri.id`,
+            where ri.product_id in ${FOOD_SCOPE}
+            order by r.date, r.created_at, r.id, ri.id`,
         )
         .bind(from, today),
       d1.prepare(
@@ -150,39 +163,69 @@ export const pantryRoutes = new Hono<AppEnv>()
     const inList = new Set((list!.results as { productId: number }[]).map((r) => r.productId));
     const dismissed = new Set((dismissals!.results as { productId: number }[]).map((r) => r.productId));
     const latestAdjustment = new Map((adjustments!.results as (StockAdjustment & { productId: number })[]).map((a) => [a.productId, a]));
-    const eatenBy = new Map<number, PantryConsumption[]>();
+    const eatenBy = new Map<number, (PantryConsumption & { productId: number })[]>();
     for (const e of diary!.results as (PantryConsumption & { productId: number })[]) eatenBy.set(e.productId, [...(eatenBy.get(e.productId) ?? []), e]);
-    const boughtBy = new Map<number, (Purchase & { createdAt: number; people: number })[]>();
-    for (const p of purchases!.results as (Purchase & { productId: number; createdAt: number; people: number })[]) {
-      boughtBy.set(p.productId, [...(boughtBy.get(p.productId) ?? []), p]);
-    }
+    const boughtBy = new Map<number, Bought[]>();
+    for (const p of purchases!.results as (Bought & { productId: number })[]) boughtBy.set(p.productId, [...(boughtBy.get(p.productId) ?? []), p]);
 
-    const items: PantryItem[] = (products!.results as ProductRow[]).map((p) => {
-      const eaten = eatenBy.get(p.id) ?? [];
-      const bought = boughtBy.get(p.id) ?? [];
+    const byFood = new Map<number, ProductRow[]>();
+    for (const p of products!.results as ProductRow[]) byFood.set(p.foodId, [...(byFood.get(p.foodId) ?? []), p]);
+
+    const items: PantryItem[] = [...byFood.values()].map((rows) => {
+      const variants = rows.map((p) => {
+        const bought = boughtBy.get(p.id) ?? [];
+        const adjustment = latestAdjustment.get(p.id) ?? null;
+        const variant: PantryVariant = {
+          productId: p.id,
+          name: p.name,
+          brand: p.brand,
+          unit: p.unit,
+          packageAmount: p.packageAmount,
+          avgPieceAmount: p.avgPieceAmount,
+          lastPurchase: bought.length ? (({ date, paidCents, packages, pieces, amount }) => ({ date, paidCents, packages, pieces, amount }))(bought.at(-1)!) : null,
+          stock: estimateStock(bought, eatenBy.get(p.id) ?? [], p, today, adjustment),
+        };
+        return { variant, counted: bought.length > 0 || adjustment != null };
+      });
+      // The variant to buy: the last bought, else the last eaten, else the first.
+      const lastBought = rows
+        .flatMap((p) => (boughtBy.get(p.id) ?? []).map((b) => ({ p, key: `${b.date}|${String(b.createdAt).padStart(15, "0")}` })))
+        .sort((x, y) => x.key.localeCompare(y.key))
+        .at(-1)?.p;
+      const lastEaten = rows
+        .flatMap((p) => (eatenBy.get(p.id) ?? []).map((e) => ({ p, key: `${e.date}|${String(e.createdAt ?? 0).padStart(15, "0")}` })))
+        .sort((x, y) => x.key.localeCompare(y.key))
+        .at(-1)?.p;
+      const main = lastBought ?? lastEaten ?? rows[0]!;
+
+      const eaten = rows.flatMap((p) => eatenBy.get(p.id) ?? []);
+      const bought = rows.flatMap((p) => (boughtBy.get(p.id) ?? []).map((b) => ({ ...b, product: p })));
       const rate = consumptionRate(eaten, loggedDays, today, CONSUMPTION_WINDOW_DAYS, todayComplete);
-      const stock = estimateStock(bought, eaten, p, today, latestAdjustment.get(p.id) ?? null);
-      const cost = unitCost(bought, p, today, costMode, windowDays);
+      const stock = foodStock(variants.map((v) => ({ stock: v.variant.stock, counted: v.counted })));
+      const cost = unitCost(bought, main, today, costMode, windowDays);
       const reliable = rate != null && isReliable(rate);
       // No stock left is "finished" even without a usable rate (tuna bought and eaten the same day, or marked finished).
       const outlook = !stock ? null : stock.amount <= 0 ? finishedForecast(today) : reliable ? forecast(stock.amount, rate, today) : null;
-      const use = reliable ? monthlyUse(rate, p.packageAmount, cost) : { packageEveryDays: null, packagesPerMonth: null, costPerMonthCents: null };
+      const use = reliable ? monthlyUse(rate, main.packageAmount, cost) : { packageEveryDays: null, packagesPerMonth: null, costPerMonthCents: null };
+      const mainVariant = variants.find((v) => v.variant.productId === main.id)!.variant;
       return {
-        productId: p.id,
-        name: p.name,
-        brand: p.brand,
-        unit: p.unit,
-        packageAmount: p.packageAmount,
-        avgPieceAmount: p.avgPieceAmount,
-        lastPurchase: bought.length ? (({ date, paidCents, packages, pieces, amount }) => ({ date, paidCents, packages, pieces, amount }))(bought.at(-1)!) : null,
+        foodId: main.foodId,
+        name: main.foodName,
+        productId: main.id,
+        brand: main.brand,
+        unit: main.unit,
+        packageAmount: main.packageAmount,
+        avgPieceAmount: main.avgPieceAmount,
+        lastPurchase: mainVariant.lastPurchase,
+        variants: variants.map((v) => v.variant),
         rate,
         stock,
         forecast: outlook,
-        suggestedPackages: rate ? suggestedPackages(rate, p.packageAmount) : p.packageAmount ? 1 : null,
+        suggestedPackages: rate ? suggestedPackages(rate, main.packageAmount) : main.packageAmount ? 1 : null,
         ...use,
         costEstimated: cost?.estimated ?? false,
-        inList: inList.has(p.id),
-        suggested: !dismissed.has(p.id) && worthSuggesting(outlook, rate, stock, today),
+        inList: rows.some((p) => inList.has(p.id)),
+        suggested: !rows.some((p) => dismissed.has(p.id)) && worthSuggesting(outlook, rate, stock, today),
       };
     });
     // Soonest to run out first; unknown stock last.

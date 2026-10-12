@@ -89,6 +89,26 @@ export type ProductInput = z.input<typeof productInput>;
 
 export const mergeInput = z.object({ intoId: positiveInt });
 
+const foodIdList = z
+  .array(positiveInt)
+  .min(2, "Servono almeno due alimenti")
+  .max(20)
+  .refine((ids) => new Set(ids).size === ids.length, "Alimenti ripetuti");
+
+/** Merge foods into one named `name`; `excludedIds` (left out of a proposal) are never proposed with it again. */
+export const foodMergeInput = z
+  .object({
+    foodIds: foodIdList,
+    name: requiredText(80),
+    excludedIds: z.array(positiveInt).max(20).default([]),
+  })
+  .refine((i) => !i.excludedIds.some((id) => i.foodIds.includes(id)), { message: "Un alimento escluso non si unisce", path: ["excludedIds"] });
+export type FoodMergeInput = z.input<typeof foodMergeInput>;
+
+/** "Not the same food": these foods are never proposed together again. */
+export const foodRejectInput = z.object({ foodIds: foodIdList });
+export type FoodRejectInput = z.input<typeof foodRejectInput>;
+
 export const receiptItemInput = z
   .object({
     productId: positiveInt,

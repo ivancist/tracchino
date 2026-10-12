@@ -12,7 +12,7 @@ export const SCAN_DAILY_LIMIT = 30;
 
 export type AiFactory = (env: Env) => ReceiptAi | null;
 
-async function bumpUsage(db: D1Database, column: "scans" | "ai_calls", by = 1): Promise<number> {
+export async function bumpUsage(db: D1Database, column: "scans" | "ai_calls" | "proposals", by = 1): Promise<number> {
   const row = await db
     .prepare(
       `insert into ai_usage (day, ${column}) values (?1, ?2)

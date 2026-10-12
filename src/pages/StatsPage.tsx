@@ -64,7 +64,8 @@ export function StatsPage() {
   const [cost] = useState(storedCost);
   const pantry = usePantry(cost.mode, cost.windowDays);
   const eaten = (pantry.data ?? []).filter((i) => i.rate != null);
-  const eatenById = new Map(eaten.map((i) => [i.productId, i]));
+  // Consumption is per food: every product of it shows its food's.
+  const eatenById = new Map(eaten.flatMap((i) => i.variants.map((v) => [v.productId, i] as const)));
   const known = eaten.filter((i) => i.costPerMonthCents != null);
   const monthly = known.length ? { cents: known.reduce((sum, i) => sum + i.costPerMonthCents!, 0), missing: eaten.length - known.length } : null;
 

@@ -7,7 +7,7 @@ Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 - **Produzione = `main` = `f3cdcea`** (versione Worker `f424dcec`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0011` (ultime: `0010_suggestion_dismissals`, `0011_foods`). Backup pre-migrazione in `backups/` (gitignored).
-- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; in corso i passi 3 (proposte di unione) e 4 (scorte, consumi e lista per alimento), chiesti dall'utente il 2026-10-13; poi il passo 5.
+- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3 (proposte di unione) e 4 (scorte, consumi e lista per alimento) pronti sul branch `foods-merge` (migrazione `0012`); poi il passo 5 (elenco unico con avviso nel diario e nello scontrino).
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
@@ -397,6 +397,14 @@ Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dat
 - e2e isolati (2026-10-13): `npm run e2e` usa un proprio server sulla porta 5174 con il D1 locale in `.wrangler/e2e`, azzerato e migrato a ogni esecuzione; il dev server (5173) non viene più toccato. Suite 64/64 ×3 in circa 30 s.
 - Ambiente: il D1 locale aveva circa 4.800 prodotti lasciati dagli e2e (2,3 MB per `/api/products`) e i test del barcode andavano in timeout; copiato nello scratchpad e azzerato, la suite scende da circa 48 s a 27 s.
 - Corretta un'instabilità già presente (richiesta dell'utente): scegliendo il prodotto prima che arrivassero gli ultimi prezzi del negozio, il prezzo non si precompilava (e2e "il prezzo si precompila" falliva 4 volte su 20). Ora la riga resta in attesa e si precompila all'arrivo, mai sopra un prezzo scritto. Nuovo e2e con la risposta trattenuta; 120/120 ripetuto, mutazione rilevata; suite 64/64 ×3.
+
+## Fase 8, passi 3 e 4 (branch `foods-merge`, 2026-10-13)
+
+- Migrazione `0012_food_merge_rejections` (solo additiva): tabella delle coppie di alimenti rifiutate, colonna `ai_usage.proposals`.
+- Passo 3: `ReceiptAi.groupFoods` (Gemini, output validato con Zod), `POST /api/foods/proposals` (al massimo 10 al giorno), `/api/foods/merge`, `/api/foods/rejections`; UI `src/components/FoodProposals.tsx` in Prodotti.
+- Passo 4: `/api/pantry` per alimento (`PantryItem` con `variants`), `foodStock` in `shared/pantry.ts`, `Purchase.product` per il costo al grammo su più varianti; elenco prodotti, scheda prodotto, statistiche e lista adattati.
+- Test: 534 Vitest (proposte con AI finta e filtri, unione che preserva i valori, 404/400/409/429/502/503, scorte per alimento calcolate a mano: 400 + 300 = 700 g a 200 g/giorno → 3,5 giorni; costo 2960 c; marca vecchia finita con la nuova in casa → non suggerito), 66 e2e ×2 (proposta finta → unione con un escluso, rifiuto). Mutazioni (unione senza valori propri, consumo o scorta della sola variante principale) rilevate.
+- `security-auditor`: SECURE, 4 LOW. Corretti: tetto proprio per le proposte (prima condiviso con `ai_calls`), controllo esplicito del nome prima dell'unione. Accettati: la quota si consuma anche se il modello fallisce (come per le scansioni); i nomi dei prodotti nel prompt possono al massimo sbagliare i gruppi, che vanno sempre confermati.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").

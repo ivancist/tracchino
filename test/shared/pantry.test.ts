@@ -5,6 +5,7 @@ import {
   consumptionRate,
   estimateStock,
   finishedForecast,
+  foodStock,
   forecast,
   isReliable,
   monthlyUse,
@@ -282,5 +283,33 @@ describe("worthSuggesting", () => {
     expect(after).toMatchObject({ amount: 0, markedFinished: false });
     // A correction that is not "finished"
     expect(estimateStock([], [], pkg(112), TODAY, { ...adj, amount: 50 })?.markedFinished).toBe(false);
+  });
+});
+
+describe("foodStock", () => {
+  const s = (amount: number, over: Partial<{ estimated: boolean; since: string; corrected: boolean; markedFinished: boolean }> = {}) => ({
+    amount,
+    estimated: false,
+    since: "2026-10-01",
+    corrected: false,
+    markedFinished: false,
+    ...over,
+  });
+
+  it("adds up the variants the count covers: 400 + 300 = 700, estimated if any is, from the earliest", () => {
+    expect(foodStock([{ stock: s(400), counted: true }, { stock: s(300, { estimated: true, since: "2026-09-29" }), counted: true }])).toEqual(
+      s(700, { estimated: true, since: "2026-09-29" }),
+    );
+  });
+
+  it("ignores a variant never bought nor corrected; unknown if a counted one is; null if none counts", () => {
+    expect(foodStock([{ stock: s(400), counted: true }, { stock: null, counted: false }])?.amount).toBe(400);
+    expect(foodStock([{ stock: s(400), counted: true }, { stock: null, counted: true }])).toBeNull();
+    expect(foodStock([{ stock: null, counted: false }])).toBeNull();
+  });
+
+  it("marked finished only when nothing is left and a variant was marked so", () => {
+    expect(foodStock([{ stock: s(0, { corrected: true, markedFinished: true }), counted: true }, { stock: s(0), counted: true }])?.markedFinished).toBe(true);
+    expect(foodStock([{ stock: s(0, { corrected: true, markedFinished: true }), counted: true }, { stock: s(500), counted: true }])?.markedFinished).toBe(false);
   });
 });

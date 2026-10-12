@@ -33,6 +33,12 @@ export type Food = import("./nutrition").Nutrition & {
   nutritionSource: "off" | "manual" | null;
 };
 
+/** Foods the AI thinks are the same, to be confirmed: a proposed name and each food with its products. */
+export type FoodProposal = {
+  name: string;
+  foods: { id: number; name: string; products: { id: number; name: string; brand: string | null }[] }[];
+};
+
 export type Product = {
   id: number;
   name: string;
@@ -273,28 +279,51 @@ export type ShoppingListItem = {
 };
 
 /** GET /api/pantry: a product bought, eaten in the last 30 days or with a stock correction — stock, forecast, suggestion, monthly use. */
-export type PantryItem = {
+/** Latest receipt line (raw: paid cents, packages, pieces, grams) — price per package or per kg at a glance. */
+export type LastPurchase = { date: string; paidCents: number; packages: number | null; pieces: number | null; amount: number | null };
+/** null: never bought in the app nor corrected, or a purchase with unknown quantity. markedFinished: corrected to 0, nothing bought since. */
+export type PantryStock = { amount: number; estimated: boolean; since: string; corrected: boolean; markedFinished: boolean };
+
+/** One product (variant) of a pantry food: what is left of it and its latest price. */
+export type PantryVariant = {
   productId: number;
   name: string;
   brand: string | null;
   unit: ProductUnit;
   packageAmount: number | null;
   avgPieceAmount: number | null;
-  /** Latest receipt line (raw: paid cents, packages, pieces, grams) — price per package or per kg at a glance. */
-  lastPurchase: { date: string; paidCents: number; packages: number | null; pieces: number | null; amount: number | null } | null;
+  lastPurchase: LastPurchase | null;
+  stock: PantryStock | null;
+};
+
+/**
+ * A food in the pantry (bought, eaten in the last 30 days or corrected): stock summed over its variants, consumption
+ * and forecast over all of them. Unit, sizes and last purchase are those of `productId`, the variant to buy (the last
+ * bought, else the last eaten): it is what a suggestion adds to the list.
+ */
+export type PantryItem = {
+  foodId: number;
+  name: string;
+  productId: number;
+  brand: string | null;
+  unit: ProductUnit;
+  packageAmount: number | null;
+  avgPieceAmount: number | null;
+  lastPurchase: LastPurchase | null;
+  variants: PantryVariant[];
   /**
    * Consumption over the last 30 days: g/ml per logged day, on a typical day and in a typical meal it is eaten, logged days since first eaten
    * (under MIN_RATE_DAYS: no forecast nor monthly use) and days eaten. null when not eaten lately (stock corrected only).
    */
   rate: { perDay: number; typicalDay: number; typicalMeal: number; days: number; eatenDays: number; lastEaten: string } | null;
-  /** null: never bought in the app nor corrected, or a purchase with unknown quantity. markedFinished: corrected to 0, nothing bought since. */
-  stock: { amount: number; estimated: boolean; since: string; corrected: boolean; markedFinished: boolean } | null;
+  stock: PantryStock | null;
   forecast: { daysLeft: number; runOutDate: string; urgency: "finished" | "soon" | "week" | null } | null;
   suggestedPackages: number | null;
   packageEveryDays: number | null;
   packagesPerMonth: number | null;
   costPerMonthCents: number | null;
   costEstimated: boolean;
+  /** One of its variants is on the shopping list. */
   inList: boolean;
   /** Worth suggesting (`worthSuggesting`) and not turned down ("Non ora", "Non suggerire"). Already on the list or not. */
   suggested: boolean;

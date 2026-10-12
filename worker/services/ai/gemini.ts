@@ -2,9 +2,12 @@ import type { z } from "zod";
 import {
   AiError,
   extractedReceipt,
+  foodGroups,
   productChoices,
   type ChoiceRequest,
   type ExtractedReceipt,
+  type FoodGroup,
+  type FoodSummary,
   type ProductChoice,
   type ReceiptAi,
 } from "./types";
@@ -93,6 +96,34 @@ const CHOICE_SCHEMA = {
   required: ["choices"],
 };
 
+const GROUP_SCHEMA = {
+  type: "object",
+  properties: {
+    groups: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { name: { type: "string" }, foodIds: { type: "array", items: { type: "integer" } } },
+        required: ["name", "foodIds"],
+      },
+    },
+  },
+  required: ["groups"],
+};
+
+function groupPrompt(foods: FoodSummary[]): string {
+  return `Questo è il catalogo personale di alimenti di una persona: ogni alimento ha un id, un nome, l'unità (g o ml) e i
+prodotti comprati (nome e marca). Trova gli alimenti che sono LO STESSO CIBO, scritti in modo diverso o di marche, formati
+o confezioni diverse, così da contarli e confrontarne il prezzo insieme. Esempi: "Peanut butter" e "Crema di arachidi";
+"Tonno al naturale" e "Filetti di tonno"; "Yogurt greco" e "Yogurt greco 0%"; "Uova fresche M" e "Uova XL".
+NON raggruppare cibi diversi (ceci e lenticchie, pasta di formati diversi solo se la persona li considererebbe la stessa
+cosa: nel dubbio non raggruppare), né alimenti con unità diverse (g e ml). Ogni alimento al massimo in un gruppo; ogni
+gruppo con almeno 2 alimenti. Per ogni gruppo proponi un nome breve e generico in italiano (es. "Yogurt greco").
+Se non ci sono gruppi, restituisci una lista vuota.
+
+${JSON.stringify(foods)}`;
+}
+
 function choicePrompt(req: ChoiceRequest): string {
   return `Abbina le righe di uno scontrino${req.chain ? ` di ${req.chain}` : ""} ai prodotti del catalogo personale.
 Le descrizioni sono abbreviate (es. "BAN.CHIQ." = "Banane Chiquita").
@@ -162,6 +193,11 @@ export function createGemini(opts: { apiKey: string; model: string; fetch?: type
         RECEIPT_SCHEMA,
         extractedReceipt,
       );
+    },
+    async groupFoods(foods): Promise<FoodGroup[]> {
+      if (foods.length < 2) return [];
+      const { groups } = await generate([{ text: groupPrompt(foods) }], GROUP_SCHEMA, foodGroups);
+      return groups;
     },
     async chooseProducts(req): Promise<ProductChoice[]> {
       if (req.lines.length === 0) return [];

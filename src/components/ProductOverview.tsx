@@ -63,7 +63,10 @@ export function StockSection({ product }: { product: Product }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const item = pantry.data?.find((i) => i.productId === product.id);
+  // The pantry is per food: this product is one of its variants.
+  const item = pantry.data?.find((i) => i.variants.some((v) => v.productId === product.id));
+  const variant = item?.variants.find((v) => v.productId === product.id);
+  const several = (item?.variants.length ?? 0) > 1;
   const unit = product.unit === "ml" ? "ml" : "g";
 
   const save = (amount: number) =>
@@ -90,17 +93,27 @@ export function StockSection({ product }: { product: Product }) {
       <QueryState isLoading={pantry.isLoading} error={pantry.error} />
       {pantry.data && (
         <>
-          {item ? (
-            <p data-testid="stock-text">
-              {isFinished(item) ? <span className="badge finished first">Finito</span> : stockText(item)}
-              {item.stock?.corrected && <span className="muted small"> · corretta da te</span>}
-            </p>
+          {item && variant ? (
+            <>
+              <p data-testid="stock-text">
+                {isFinished(several ? variant : item) ? <span className="badge finished first">Finito</span> : stockText(several ? variant : item)}
+                {variant.stock?.corrected && <span className="muted small"> · corretta da te</span>}
+              </p>
+              {several && (
+                <p className="small" data-testid="food-stock-text">
+                  Tutti i prodotti «{item.name}»: {isFinished(item) ? "finiti" : stockText(item)}
+                </p>
+              )}
+            </>
           ) : (
             <p className="muted">Nessun dato: non l'hai mangiato negli ultimi 30 giorni e non hai indicato la scorta.</p>
           )}
           {item?.rate && (
             <>
-              <p className="small">{frequencyText(item)}</p>
+              <p className="small">
+                {several && `«${item.name}», tutti i prodotti: `}
+                {frequencyText(item)}
+              </p>
               <p className="muted small">{consumptionText(item)}</p>
             </>
           )}

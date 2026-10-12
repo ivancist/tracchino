@@ -73,6 +73,25 @@ export function estimateStock(
   };
 }
 
+/**
+ * A food's stock: the sum of its variants' (yogurt of two brands). Only variants the count covers take part (bought in the
+ * app or corrected); if one of them is unknown (a purchase without quantity), so is the food's. null when none takes part.
+ * "Marked finished" when nothing is left and a variant was marked so.
+ */
+export function foodStock(variants: readonly { stock: Stock | null; counted: boolean }[]): Stock | null {
+  const counted = variants.filter((v) => v.counted);
+  if (counted.length === 0 || counted.some((v) => v.stock == null)) return null;
+  const stocks = counted.map((v) => v.stock!);
+  const amount = stocks.reduce((s, x) => s + x.amount, 0);
+  return {
+    amount,
+    estimated: stocks.some((x) => x.estimated),
+    since: stocks.reduce((min, x) => (x.since < min ? x.since : min), stocks[0]!.since),
+    corrected: stocks.some((x) => x.corrected),
+    markedFinished: amount <= 0 && stocks.some((x) => x.markedFinished),
+  };
+}
+
 export type Rate = {
   /** Grams/ml eaten per logged day. */
   perDay: number;

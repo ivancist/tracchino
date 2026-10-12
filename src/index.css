@@ -1236,3 +1236,29 @@ ul.notice {
 .line.excluded {
   opacity: 0.6;
 }
+
+/* ---------- food merge proposals ---------- */
+.proposals,
+.proposal-foods {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.proposals {
+  margin-top: 0.75rem;
+}
+
+.proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.proposal .check {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}

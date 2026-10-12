@@ -78,4 +78,21 @@ describe("Gemini client", () => {
     });
     expect(choices.map((c) => c.index)).toEqual([0, 2]);
   });
+
+  it("groups foods: sends names, measures and products in the prompt, validates the answer; nothing to ask with < 2 foods", async () => {
+    const foods = [
+      { id: 1, name: "Peanut butter", measure: "g" as const, products: ["Peanut butter (Lidl)"] },
+      { id: 2, name: "Crema di arachidi", measure: "g" as const, products: ["Crema di arachidi (rossotono)"] },
+    ];
+    const f = fakeFetch(() => ok({ groups: [{ name: "Crema di arachidi", foodIds: [1, 2] }] }));
+    await expect(gemini(f.fn).groupFoods(foods)).resolves.toEqual([{ name: "Crema di arachidi", foodIds: [1, 2] }]);
+    const body = JSON.parse(f.calls[0]!.init.body as string) as { contents: { parts: { text: string }[] }[] };
+    expect(body.contents[0]!.parts[0]!.text).toContain('"Peanut butter (Lidl)"');
+
+    const bad = fakeFetch(() => ok({ groups: [{ name: "", foodIds: ["x"] }] }));
+    await expect(gemini(bad.fn).groupFoods(foods)).rejects.toThrow(AiError);
+    const none = fakeFetch();
+    await expect(gemini(none.fn).groupFoods(foods.slice(0, 1))).resolves.toEqual([]);
+    expect(none.calls).toHaveLength(0);
+  });
 });

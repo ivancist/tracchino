@@ -132,7 +132,13 @@ export const receiptRoutes = new Hono<AppEnv>()
       // A new receipt takes what was bought off the shopping list (editing a saved receipt doesn't).
       ...(await shoppingListStatements(d1, input.items)),
       // Bought again: suggestions turned down ("Non ora", "Non suggerire") come back.
-      d1.prepare("delete from suggestion_dismissals where product_id in (select value from json_each(?))").bind(JSON.stringify(input.items.map((i) => i.productId))),
+      // (any variant of the food: suggestions are per food).
+      d1
+        .prepare(
+          `delete from suggestion_dismissals
+            where product_id in (select id from products where food_id in (select food_id from products where id in (select value from json_each(?))))`,
+        )
+        .bind(JSON.stringify(input.items.map((i) => i.productId))),
     ]);
     return c.json<Created>({ id: created!.results[0]!.id }, 201);
   })

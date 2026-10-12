@@ -22,6 +22,7 @@ function fakeAi(extraction: ExtractedReceipt, opts: { failChoose?: boolean; choo
       if (opts.failChoose) throw new AiError("quota");
       return opts.choose ? opts.choose(req) : [];
     },
+    groupFoods: async () => [],
   };
   return { ai, calls };
 }
@@ -170,7 +171,7 @@ describe("POST /api/receipts/scan", () => {
   });
 
   it("returns 502 with a readable message when extraction fails", async () => {
-    const ai: ReceiptAi = { name: "broken", extract: async () => { throw new AiError("Limite gratuito del servizio AI raggiunto per oggi"); }, chooseProducts: async () => [] };
+    const ai: ReceiptAi = { name: "broken", extract: async () => { throw new AiError("Limite gratuito del servizio AI raggiunto per oggi"); }, chooseProducts: async () => [], groupFoods: async () => [] };
     const { status, res } = await (await appWith(ai))("/api/receipts/scan", JPEG, "image/jpeg");
     expect(status).toBe(502);
     expect(await res.json()).toMatchObject({ message: "Limite gratuito del servizio AI raggiunto per oggi" });

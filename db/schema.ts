@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   sqliteView,
@@ -270,6 +271,8 @@ export const aiUsage = sqliteTable("ai_usage", {
   day: text("day").primaryKey(),
   scans: integer("scans").notNull().default(0),
   aiCalls: integer("ai_calls").notNull().default(0),
+  /** Merge proposals asked (migration 0012): capped on their own, so they never eat into scans. */
+  proposals: integer("proposals").notNull().default(0),
 });
 
 /** Shopping list (phase 7): a product (with packages to buy, if stated) or a free-text item ("candele"). */
@@ -325,4 +328,26 @@ export const suggestionDismissals = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [isoDateCheck("suggestion_dismissals_until_chk", t.until)],
+);
+
+/**
+ * Foods the owner said are not the same (a merge proposal turned down, or left out of a merge): never proposed together
+ * again. One row per pair, the smaller id first; gone with either food.
+ */
+export const foodMergeRejections = sqliteTable(
+  "food_merge_rejections",
+  {
+    foodA: integer("food_a")
+      .notNull()
+      .references(() => foods.id, { onDelete: "cascade" }),
+    foodB: integer("food_b")
+      .notNull()
+      .references(() => foods.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.foodA, t.foodB] }),
+    index("food_merge_rejections_b_idx").on(t.foodB),
+    check("food_merge_rejections_order_chk", sql`${t.foodA} < ${t.foodB}`),
+  ],
 );

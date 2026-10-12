@@ -1,5 +1,5 @@
 // Pantry wording that is pure data → text (shared by the UI pages; tested in test/ui).
-import type { PantryItem } from "./api";
+import type { PantryItem, PantryVariant } from "./api";
 import { daysBetween, formatShortDate, todayRome } from "./dates";
 import { formatCents } from "./money";
 import { perPackageCents, unitPrices } from "./pricing";
@@ -15,13 +15,17 @@ export function whenText(date: string): string {
   return `${rel} (${formatShortDate(date)})`;
 }
 
-export const isFinished = (item: PantryItem) => item.stock != null && item.stock.amount <= 0;
+/** A food or one of its variants: what the stock texts need. */
+type StockView = Pick<PantryVariant, "unit" | "packageAmount" | "avgPieceAmount" | "stock"> & { forecast?: PantryItem["forecast"] };
+type PriceView = Pick<PantryVariant, "unit" | "packageAmount" | "avgPieceAmount" | "lastPurchase">;
+
+export const isFinished = (item: StockView) => item.stock != null && item.stock.amount <= 0;
 
 /** Bought and counted by the piece (bananas, eggs): stock is shown in pieces. Packaged products stay in g/ml. */
-const byPiece = (item: PantryItem) => item.avgPieceAmount != null && item.packageAmount == null;
+const byPiece = (item: StockView) => item.avgPieceAmount != null && item.packageAmount == null;
 
 /** "480 g", "≈ 3 pz (195 g)", "meno di 1 pz (40 g)" (short: it sits on one line next to the product). */
-export function leftText(item: PantryItem): string {
+export function leftText(item: StockView): string {
   const s = item.stock!;
   const g = grams(s.amount, item.unit);
   if (byPiece(item)) {
@@ -32,7 +36,7 @@ export function leftText(item: PantryItem): string {
 }
 
 /** "Restano ≈ 200 g · finisce domani (4 ott)"; "Finito"; unknown stock explained. */
-export function stockText(item: PantryItem): string {
+export function stockText(item: StockView): string {
   if (!item.stock) return "Scorta sconosciuta: non risulta comprato nell'app (o la quantità comprata non è nota)";
   if (item.stock.amount <= 0) return "Finito";
   const left = `Restano ${leftText(item)}`;
@@ -40,7 +44,7 @@ export function stockText(item: PantryItem): string {
 }
 
 /** Latest price at a glance: "0,59 € a conf." for packaged products, else per piece or per kg/l. */
-export function lastPriceText(item: PantryItem): string | null {
+export function lastPriceText(item: PriceView): string | null {
   const last = item.lastPurchase;
   if (!last) return null;
   const u = unitPrices({ ...last, priceFullCents: last.paidCents, discountCents: 0 }, item);

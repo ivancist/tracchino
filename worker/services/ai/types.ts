@@ -48,12 +48,29 @@ export type ChoiceRequest = {
   lines: { index: number; rawText: string; candidates: { id: number; name: string }[] }[];
 };
 
+export const foodGroups = z.object({
+  groups: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(80),
+        foodIds: z.array(z.number().int().positive()).max(50),
+      }),
+    )
+    .max(200),
+});
+export type FoodGroup = z.output<typeof foodGroups>["groups"][number];
+
+/** A food of the catalog, as the model sees it to group the same ones: name, measure and its products' brands. */
+export type FoodSummary = { id: number; name: string; measure: "g" | "ml"; products: string[] };
+
 /** A vision-capable model provider. Implementations: Gemini (default); a fake in tests. */
 export interface ReceiptAi {
   readonly name: string;
   extract(image: { data: ArrayBuffer; mimeType: string }): Promise<ExtractedReceipt>;
   /** Second pass, text only: pick the right product among fuzzy candidates, or propose a new product name. */
   chooseProducts(request: ChoiceRequest): Promise<ProductChoice[]>;
+  /** Text only: groups of foods that are the same thing (brands, sizes, names in another language), each with a name. */
+  groupFoods(foods: FoodSummary[]): Promise<FoodGroup[]>;
 }
 
 export class AiError extends Error {}

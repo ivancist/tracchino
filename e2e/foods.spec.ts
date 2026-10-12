@@ -62,3 +62,67 @@ test("alimento: varianti con i valori dell'alimento, una con valori propri; nuov
     for (const id of created) await request.delete(`/api/products/${id}`);
   }
 });
+
+test("prodotti uguali: proposta dell'AI (finta) → unione con un escluso; un'altra rifiutata", async ({ page, request }, info) => {
+  const tag = uniqueTag(info.project.name);
+  const created: number[] = [];
+  const post = async (data: Record<string, unknown>) => {
+    const res = await request.post("/api/products", { data });
+    expect(res.ok(), await res.text()).toBe(true);
+    const { id } = (await res.json()) as { id: number };
+    created.push(id);
+    return (await (await request.get(`/api/products/${id}`)).json()) as Product;
+  };
+
+  try {
+    const pb = await post({ name: `Peanut butter ${tag}`, brand: "Lidl", unit: "g", kcal100: 658 });
+    const crema = await post({ name: `Crema di arachidi ${tag}`, brand: "rossotono", unit: "g", kcal100: 614 });
+    const nutella = await post({ name: `Nutella ${tag}`, unit: "g", kcal100: 539 });
+    const fiocchi = await post({ name: `Fiocchi d'avena ${tag}`, unit: "g" });
+    const avena = await post({ name: `Avena ${tag}`, unit: "g" });
+    const proposals = [
+      {
+        name: `Crema di arachidi ${tag}`,
+        foods: [pb, crema, nutella].map((p) => ({ id: p.foodId, name: p.foodName, products: [{ id: p.id, name: p.name, brand: p.brand }] })),
+      },
+      {
+        name: `Avena ${tag}`,
+        foods: [fiocchi, avena].map((p) => ({ id: p.foodId, name: p.foodName, products: [{ id: p.id, name: p.name, brand: p.brand }] })),
+      },
+    ];
+    // The model is faked: what it would propose, for this run's foods only
+    await page.route("**/api/foods/proposals", (route) => route.fulfill({ json: proposals }));
+
+    await page.goto("/prodotti");
+    const section = page.getByTestId("food-proposals");
+    await section.getByRole("button", { name: "Cerca prodotti da unire" }).click();
+    const first = section.getByTestId("food-proposal").filter({ hasText: `Peanut butter ${tag}` });
+    await expect(first.getByLabel("Nome dell'alimento")).toHaveValue(`Crema di arachidi ${tag}`);
+    await expect(first).toContainText(`Peanut butter ${tag} · Lidl`);
+    // Nutella is not the same: left out
+    await first.getByLabel(new RegExp(`^Nutella ${tag}`)).uncheck();
+    await expect(first.getByRole("button", { name: "Unisci 2" })).toBeEnabled();
+    if (info.project.name === "mobile") {
+      await page.setViewportSize({ width: 360, height: 780 });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, "no horizontal scroll at 360 px").toBeLessThanOrEqual(0);
+    }
+    await section.screenshot({ path: info.outputPath("proposals.png") });
+    await first.getByRole("button", { name: "Unisci 2" }).click();
+    await expect(first).toHaveCount(0);
+
+    const after = async (p: Product) => (await (await request.get(`/api/products/${p.id}`)).json()) as Product;
+    // One food, each keeping its own label values; Nutella untouched
+    expect(await after(pb)).toMatchObject({ foodName: `Crema di arachidi ${tag}`, variantCount: 2, kcal100: 658 });
+    expect(await after(crema)).toMatchObject({ foodName: `Crema di arachidi ${tag}`, variantCount: 2, kcal100: 614 });
+    expect(await after(nutella)).toMatchObject({ foodName: `Nutella ${tag}`, variantCount: 1 });
+
+    // The other proposal turned down: gone, and the foods stay apart
+    const second = section.getByTestId("food-proposal").filter({ hasText: `Fiocchi d'avena ${tag}` });
+    await second.getByRole("button", { name: "Non sono lo stesso alimento" }).click();
+    await expect(second).toHaveCount(0);
+    expect((await after(fiocchi)).foodId).not.toBe((await after(avena)).foodId);
+  } finally {
+    for (const id of created) await request.delete(`/api/products/${id}`);
+  }
+});
