@@ -76,6 +76,32 @@ test("nuovo scontrino: il prezzo si precompila con l'ultimo pagato in quel negoz
   await expect(page.getByTestId("receipt-total-warning")).toHaveText("1 riga incompleta esclusa");
 });
 
+test("prezzo precompilato anche se il prodotto si sceglie prima che arrivino gli ultimi prezzi; mai sopra un prezzo scritto", async ({ page, request }, info) => {
+  const tag = `${Date.now().toString(36)}w${info.project.name}`;
+  const { storeId } = await seed(request, tag);
+  // Hold the store's last prices until both lines have their product
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/stores/*/last-prices**", async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await page.goto("/scontrini/nuovo");
+  await page.getByLabel("Negozio", { exact: true }).selectOption(String(storeId));
+  await page.getByRole("combobox", { name: "Prodotto riga 1" }).fill(`Latte ${tag}`);
+  await page.getByRole("listbox").getByRole("option", { name: `Latte ${tag}` }).click();
+  await page.getByRole("button", { name: "+ Aggiungi prodotto" }).click();
+  await page.getByRole("combobox", { name: "Prodotto riga 2" }).fill(`Latte ${tag}`);
+  await page.getByRole("listbox").getByRole("option", { name: `Latte ${tag}` }).click();
+  await page.getByLabel("Prezzo riga 2").fill("9,99");
+  await expect(page.getByLabel("Prezzo riga 1")).toHaveValue("");
+
+  release();
+  await expect(page.getByLabel("Prezzo riga 1")).toHaveValue("1,49");
+  await expect(page.getByLabel("Prezzo riga 2")).toHaveValue("9,99");
+});
+
 test("sessione Access scaduta: mostra l'avviso invece di 'Failed to fetch'", async ({ page }) => {
   // What Cloudflare Access does when the session expires: redirect API calls to its login page.
   await page.route("**/api/**", (route) =>

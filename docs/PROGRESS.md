@@ -393,7 +393,7 @@ Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dat
 - UI: form del prodotto (Alimento, Nome dell'alimento, Valori propri), confronto prezzi "Tutto l'alimento", sezione Gruppi tolta, "Ripeti" propone prima le varianti dello stesso alimento.
 - Test: 519 Vitest (nuovo `test/routes/foods.test.ts`, 8 test), 62 e2e ×2 (nuovo `e2e/foods.spec.ts`). Mutazioni (valori scritti sempre sul prodotto; variante nuova che azzera i valori dell'alimento) rilevate.
 - Ambiente: il D1 locale aveva circa 4.800 prodotti lasciati dagli e2e (2,3 MB per `/api/products`) e i test del barcode andavano in timeout; copiato nello scratchpad e azzerato, la suite scende da circa 48 s a 27 s.
-- Instabilità già presente, non corretta: `receipt-edit.spec.ts` "il prezzo si precompila" fallisce circa 4 volte su 20 da solo, perché si sceglie il prodotto prima che arrivino gli ultimi prezzi del negozio (nella UI vera: niente precompilazione se si è più veloci della rete).
+- Corretta un'instabilità già presente (richiesta dell'utente): scegliendo il prodotto prima che arrivassero gli ultimi prezzi del negozio, il prezzo non si precompilava (e2e "il prezzo si precompila" falliva 4 volte su 20). Ora la riga resta in attesa e si precompila all'arrivo, mai sopra un prezzo scritto. Nuovo e2e con la risposta trattenuta; 120/120 ripetuto, mutazione rilevata; suite 64/64 ×3.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").

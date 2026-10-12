@@ -41,6 +41,8 @@ type Line = {
   people: number | null;
   /** Scanned lines only: how the product was matched, and whether the user has confirmed or changed it. */
   scan: { status: MatchStatus; suggestedName: string | null; confirmed: boolean } | null;
+  /** A packaged product picked before the store's last prices arrived: its price is prefilled when they do. */
+  pendingPrefill?: boolean;
 };
 
 let nextKey = 1;
@@ -238,7 +240,25 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
     // Packaged products: prefill last time's price at this store (never overwriting what was typed).
     // Loose/per-piece products only get the "ultima volta" hint. Quantities are never carried over.
     const prefill = line && !line.price && last && shouldPrefillPrice(product);
-    chooseProduct(key, product.id, prefill ? { price: centsToInput(last.priceFullCents) } : {});
+    // Picked faster than the last prices loaded: prefill once they arrive (see the effect below).
+    const pendingPrefill = !!line && !line.price && !lastPrices.data && shouldPrefillPrice(product);
+    chooseProduct(key, product.id, prefill ? { price: centsToInput(last.priceFullCents), pendingPrefill: false } : { pendingPrefill });
+  }
+
+  // The store's last prices arrived after products were picked: prefill those still without a price (never over a typed
+  // one). Adjusted while rendering when the data changes, as React recommends instead of an effect.
+  const [seenPrices, setSeenPrices] = useState(lastPrices.data);
+  if (lastPrices.data !== seenPrices) {
+    setSeenPrices(lastPrices.data);
+    if (lastPrices.data && lines.some((l) => l.pendingPrefill)) {
+      setLines(
+        lines.map((l) => {
+          if (!l.pendingPrefill) return l;
+          const last = l.productId != null ? lastPriceByProduct.get(l.productId) : undefined;
+          return { ...l, pendingPrefill: false, price: !l.price && last ? centsToInput(last.priceFullCents) : l.price };
+        }),
+      );
+    }
   }
 
   function addLine() {
