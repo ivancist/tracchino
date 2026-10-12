@@ -7,7 +7,7 @@ import { formatNumber } from "./format";
 
 export { grams, isFinished, lastPriceText, leftText, productTitle, stockText, whenText } from "../shared/pantry-text";
 
-/** "Mangiato in 4 giorni su 4 registrati" (last 30 days, since first eaten). */
+/** "Mangiato in 4 giorni su 4 registrati" (last 14 days, since first eaten). */
 export function frequencyText(item: PantryItem): string | null {
   if (!item.rate) return null;
   const { eatenDays, days } = item.rate;

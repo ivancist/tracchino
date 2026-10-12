@@ -18,7 +18,18 @@ const pairs = (ids: number[]) => ids.flatMap((a, i) => ids.slice(i + 1).map((b) 
 const pairKey = ([a, b]: [number, number]) => `${a}-${b}`;
 
 const sameValues = (a: Values, b: Values) => a.avgPieceAmount === b.avgPieceAmount && NUTRITION_KEYS.every((k) => a[k] === b[k]);
-const noValues = (v: Values) => v.avgPieceAmount == null && NUTRITION_KEYS.every((k) => v[k] == null);
+const noNutrition = (v: Values) => NUTRITION_KEYS.every((k) => v[k] == null);
+
+/**
+ * What a product of a merged food ends up with: the remaining food's values (null), or values of its own. Known values
+ * never change; unknown nutrition is filled from the food (a product with only a piece weight keeps it and takes the
+ * food's nutrition).
+ */
+function valuesAfterMerge(p: Values, target: Values): Values | null {
+  if (sameValues(p, target)) return null;
+  if (noNutrition(p)) return p.avgPieceAmount == null || p.avgPieceAmount === target.avgPieceAmount ? null : { ...target, avgPieceAmount: p.avgPieceAmount };
+  return p;
+}
 
 async function loadFoods(d1: D1Database) {
   const [foods, products, rejections] = await d1.batch<unknown>([
@@ -104,7 +115,7 @@ export function createFoodRoutes(aiFactory: AiFactory) {
     })
     /**
      * Merges foods into one named `name`. No product's known values change: where they differ from the remaining food's,
-     * the product keeps them as its own (one with none at all takes the food's). The remaining food is the first with values (else the first). Foods left out of a
+     * the product keeps them as its own; unknown nutrition is filled from the food (`valuesAfterMerge`). The remaining food is the first with values (else the first). Foods left out of a
      * proposal (`excludedIds`) are never proposed with it again. One batch.
      */
     .post("/merge", async (c) => {
@@ -132,12 +143,16 @@ export function createFoodRoutes(aiFactory: AiFactory) {
         .first();
       if (taken) throw new HttpError(409, { error: "conflict", message: `Esiste già un altro alimento «${name}»: scegli un altro nome` });
       const target = foods.get(targetId)!;
-      // A product with no values at all takes the food's (unknown → known); any other keeps its own.
-      const keepOwn = products.filter((p) => p.foodId !== targetId && !p.own && !noValues(p) && !sameValues(p, target));
+      const keepOwn = products
+        .filter((p) => p.foodId !== targetId && !p.own)
+        .flatMap((p) => {
+          const own = valuesAfterMerge(p, target);
+          return own ? [{ id: p.id, values: own }] : [];
+        });
       const others = JSON.stringify(foodIds.filter((id) => id !== targetId));
       await d1
         .batch([
-          ...keepOwn.map((p) => d1.prepare(`update products set own_values = 1, ${VALUE_COLUMNS} where id = ?`).bind(...valueParams(p), p.id)),
+          ...keepOwn.map((p) => d1.prepare(`update products set own_values = 1, ${VALUE_COLUMNS} where id = ?`).bind(...valueParams(p.values), p.id)),
           d1.prepare("update products set food_id = ? where food_id in (select value from json_each(?))").bind(targetId, others),
           dropEmptyFoods(d1),
           d1.prepare("update foods set name = ? where id = ?").bind(name, targetId),

@@ -7,7 +7,7 @@ Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 - **Produzione = `main` = `9275f70`** (versione Worker `d812e201`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0012` (ultime: `0011_foods`, `0012_food_merge_rejections`). Backup pre-migrazione in `backups/` (gitignored).
-- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3, 4 e 5 in produzione (passo 5: versione `d812e201`, solo codice). Fase 8 completa, in attesa della revisione di fase.
+- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3, 4 e 5 in produzione (passo 5: versione `d812e201`, solo codice). Fase 8 completa e rivista (vedi sotto).
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
@@ -417,6 +417,15 @@ Segnalazione dell'utente: burro di arachidi (unito al peanut butter) "finisce in
 - `ProductPicker` con `groupByFood` (ricerca anche sul nome dell'alimento, gruppi con intestazione, al massimo 14 righe) e `stockOf` (scorta a destra); `src/stock.ts` `useStockLookup`; `FinishedWarning` (non blocca, propone le altre marche in casa). Usati in `DiaryEntryForm`, `RepeatMealForm` (con scorta e avviso) e nello scontrino (solo gruppi).
 - Corretto: nei dialog la tendina dei risultati era posizionata sopra il contenuto e veniva tagliata dal bordo del dialog; ora sta nel flusso (`.dialog .options`).
 - Test: e2e `foods.spec.ts` "prodotti raggruppati…" (gruppo con 2 prodotti, Finito e 500 g, avviso con "Usa … Marca B", scontrino raggruppato); mutazione (avviso mai mostrato) rilevata. 536 Vitest, 68 e2e ×2. Nessuna migrazione.
+
+## Fase 8: revisione di fase (2026-10-13)
+
+- `phase-reviewer`: completa nel codice, nessuna decisione implementata in modo diverso dal piano; lacune di test. Corretti o aggiunti:
+  - unione: un prodotto con solo il peso a pezzo restava senza valori nutrizionali; ora tiene il peso e prende i valori dell'alimento (`valuesAfterMerge`), test con le uova XL;
+  - test: prodotto che entra nell'alimento del suo nome senza indicarlo; modifica a ml tra prodotti in grammi → 400; variante da comprare senza acquisti (l'ultima mangiata); banane sfuse + Chiquita a pezzi sommate in grammi (480 + 6 × 120 − 240 = 960 g); bordo dei 14 giorni nella route; ordine dei suggeriti (`orderedSuggestions` in `shared/shopping.ts`); scontrino raggruppato senza scorta (e2e);
+  - testi e commenti fermi a "30 giorni" aggiornati a 14.
+- Non coperti, consapevolmente: test automatico della migrazione 0011 (verificata su una copia dei dati e poi in produzione, valori identici per tutti i 78 prodotti); e2e di "↻ Ripeti" con il selettore raggruppato e l'avviso (stesso componente dell'aggiunta, coperto lì); "Non suggerire" quando cambia la variante da comprare.
+- 542 Vitest, 68 e2e ×2.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").

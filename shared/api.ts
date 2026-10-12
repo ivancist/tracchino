@@ -278,7 +278,6 @@ export type ShoppingListItem = {
   packages: number | null;
 };
 
-/** GET /api/pantry: a product bought, eaten in the last 30 days or with a stock correction — stock, forecast, suggestion, monthly use. */
 /** Latest receipt line (raw: paid cents, packages, pieces, grams) — price per package or per kg at a glance. */
 export type LastPurchase = { date: string; paidCents: number; packages: number | null; pieces: number | null; amount: number | null };
 /** null: never bought in the app nor corrected, or a purchase with unknown quantity. markedFinished: corrected to 0, nothing bought since. */
@@ -297,7 +296,7 @@ export type PantryVariant = {
 };
 
 /**
- * A food in the pantry (bought, eaten in the last 30 days or corrected): stock summed over its variants, consumption
+ * GET /api/pantry: a food (bought, eaten in the last 14 days or corrected): stock summed over its variants, consumption
  * and forecast over all of them. Unit, sizes and last purchase are those of `productId`, the variant to buy (the last
  * bought, else the last eaten): it is what a suggestion adds to the list.
  */
@@ -312,7 +311,7 @@ export type PantryItem = {
   lastPurchase: LastPurchase | null;
   variants: PantryVariant[];
   /**
-   * Consumption over the last 30 days: g/ml per logged day, on a typical day and in a typical meal it is eaten, logged days since first eaten
+   * Consumption over the last 14 days (recent days weighing more): g/ml per logged day, on a typical day and in a typical meal it is eaten, logged days since first eaten
    * (under MIN_RATE_DAYS: no forecast nor monthly use) and days eaten. null when not eaten lately (stock corrected only).
    */
   rate: { perDay: number; typicalDay: number; typicalMeal: number; days: number; eatenDays: number; lastEaten: string } | null;

@@ -171,7 +171,13 @@ test("diario e scontrino: prodotti raggruppati per alimento, con la scorta; avvi
     // Receipt: grouped too
     await page.goto("/scontrini/nuovo");
     await page.getByRole("combobox", { name: "Prodotto riga 1" }).fill(food);
-    await expect(page.getByRole("group", { name: food }).getByRole("option")).toHaveCount(2);
+    const receiptGroup = page.getByRole("group", { name: food });
+    await expect(receiptGroup.getByRole("option")).toHaveCount(2);
+    await expect(receiptGroup.getByText(food, { exact: true })).toBeVisible(); // the food's heading
+    // Grouping only: no stock next to the products, how often they were bought instead
+    await expect(receiptGroup).not.toContainText("Finito");
+    await expect(receiptGroup).not.toContainText("500 g");
+    await expect(receiptGroup.getByRole("option", { name: /Marca A/ })).toContainText("1×");
   } finally {
     for (const id of created.receipts) await request.delete(`/api/receipts/${id}`);
     for (const id of created.diary) await request.delete(`/api/diary/${id}`);

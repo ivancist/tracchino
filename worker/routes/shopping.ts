@@ -113,7 +113,7 @@ const SCOPE = `(select product_id from diary_entries where date between ?1 and ?
 
 /**
  * /api/pantry — per food (every variant together): stock, forecast, suggestion and monthly use of the foods bought,
- * eaten in the last 30 days or with a stock correction; each variant's own stock and latest price.
+ * eaten in the last 14 days or with a stock correction; each variant's own stock and latest price.
  */
 export const pantryRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {

@@ -309,9 +309,10 @@ describe("/api/pantry", () => {
     expect(b).toMatchObject({ avgPieceAmount: 120, stock: { amount: 240, estimated: true } });
   });
 
-  it("ignores products not eaten in the last 30 days", async () => {
-    await api.post("/api/diary", { date: day(-30), meal: "colazione", productId: yogurtA, amount: 200 });
-    expect((await api.get<PantryItem[]>("/api/pantry")).body).toEqual([]);
+  it("covers products eaten in the last 14 days only: 13 days ago in, 14 days ago out", async () => {
+    await api.post("/api/diary", { date: day(-14), meal: "colazione", productId: tuna, amount: 112 });
+    await api.post("/api/diary", { date: day(-13), meal: "colazione", productId: yogurtA, amount: 200 });
+    expect((await api.get<PantryItem[]>("/api/pantry")).body.map((i) => i.productId)).toEqual([yogurtA]);
   });
 });
 
@@ -377,5 +378,27 @@ describe("/api/pantry per food (yogurt A 1 kg and B 500 g are one food)", () => 
     const loose = await api.product({ name: "Yogurt sfuso", unit: "g", foodName: "Yogurt" });
     await api.receipt({ storeId, date: day(-1), items: [{ productId: loose, priceFullCents: 200 }] }); // no quantity
     expect((await food()).stock).toBeNull();
+  });
+
+  it("the variant to buy: never bought → the last eaten (marked finished)", async () => {
+    await api.post("/api/diary", { date: day(-2), meal: "colazione", productId: yogurtB, amount: 100 });
+    await api.post("/api/diary", { date: day(-1), meal: "colazione", productId: yogurtA, amount: 100 });
+    await api.post(`/api/pantry/${yogurtA}/stock`, { amount: 0 });
+    expect(await food()).toMatchObject({ productId: yogurtA, packageAmount: 1000, stock: { amount: 0, markedFinished: true }, suggested: true });
+  });
+
+  it("bananas: loose ones by weight and Chiquita by the piece add up in grams through the food's piece weight", async () => {
+    const loose = await api.product({ name: "Banane", unit: "g", avgPieceAmount: 120, foodName: "Banane" });
+    const chiquita = await api.product({ name: "Banane", brand: "Chiquita", unit: "pz", foodName: "Banane" });
+    await api.receipt({ storeId, date: day(-3), items: [{ productId: loose, priceFullCents: 99, amount: 480 }] });
+    await api.receipt({ storeId, date: day(-2), items: [{ productId: chiquita, priceFullCents: 180, pieces: 6 }] });
+    await api.post("/api/diary", { date: day(-1), meal: "snack", productId: chiquita, amount: 240 });
+    const b = (await api.get<PantryItem[]>("/api/pantry")).body.find((i) => i.name === "Banane")!;
+    // 480 g + 6 × 120 g (estimated) − 240 g = 960 g
+    expect(b).toMatchObject({ productId: chiquita, avgPieceAmount: 120, stock: { amount: 960, estimated: true } });
+    expect(b.variants.map((v) => [v.productId, v.stock?.amount])).toEqual([
+      [loose, 480],
+      [chiquita, 480],
+    ]);
   });
 });

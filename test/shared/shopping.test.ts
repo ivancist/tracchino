@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyPurchases, type ListEntry } from "../../shared/shopping";
+import type { PantryItem } from "../../shared/api";
+import { applyPurchases, orderedSuggestions, type ListEntry } from "../../shared/shopping";
 
 const YOGURT_A = 1;
 const YOGURT_B = 2;
@@ -39,5 +40,15 @@ describe("applyPurchases", () => {
   it("never touches free-text items, other products, or products without a group", () => {
     const list = [item(1, null, 1), item(2, TUNA, 1), item(3, YOGURT_A, 1, null)];
     expect(applyPurchases(list, [{ productId: YOGURT_B, foodId: null, packages: 5 }])).toEqual({ deleted: [], updated: [] });
+  });
+});
+
+describe("orderedSuggestions", () => {
+  const item = (foodId: number, urgency: "soon" | "finished" | "week" | null, over: Partial<PantryItem> = {}) =>
+    ({ foodId, suggested: true, inList: false, forecast: urgency ? { daysLeft: 0, runOutDate: "2026-10-13", urgency } : null, ...over }) as PantryItem;
+
+  it("within 2 days, then finished, then within a week; turned down or already listed left out", () => {
+    const items = [item(1, "week"), item(2, "finished"), item(3, "soon"), item(4, "finished", { suggested: false }), item(5, "soon", { inList: true }), item(6, null), item(7, "soon")];
+    expect(orderedSuggestions(items).map((i) => i.foodId)).toEqual([3, 7, 2, 1]);
   });
 });

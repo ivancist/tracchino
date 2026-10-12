@@ -1,4 +1,16 @@
-// Shopping list (phase 7): what a saved receipt takes off the list.
+// Shopping list (phase 7): what a saved receipt takes off the list; which suggestions show, in what order.
+import type { PantryItem } from "./api";
+
+type Urgency = NonNullable<NonNullable<PantryItem["forecast"]>["urgency"]>;
+/** About to run out comes first: finished products are often bought already, or not wanted again. */
+export const SUGGESTION_ORDER: readonly Urgency[] = ["soon", "finished", "week"];
+/** Suggestions shown before "Mostra tutti". */
+export const FIRST_SUGGESTIONS = 5;
+
+/** Suggestions in display order: worth suggesting, not on the list yet, by urgency (the pantry's order within each). */
+export function orderedSuggestions(items: readonly PantryItem[]): PantryItem[] {
+  return SUGGESTION_ORDER.flatMap((u) => items.filter((i) => i.suggested && !i.inList && i.forecast?.urgency === u));
+}
 
 export type ListEntry = { id: number; productId: number | null; foodId: number | null; packages: number | null };
 export type BoughtLine = { productId: number; foodId: number | null; packages: number | null };

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { PantryItem, Product, ShoppingListItem } from "../../shared/api";
+import { FIRST_SUGGESTIONS, orderedSuggestions, SUGGESTION_ORDER } from "../../shared/shopping";
 import { ProductPicker } from "../components/ProductPicker";
 import { ShoppingTabs } from "../components/ShoppingTabs";
 import { ErrorText, PageHeader, QueryState } from "../components/ui";
@@ -16,14 +17,12 @@ import {
 } from "../queries";
 
 type Urgency = NonNullable<NonNullable<PantryItem["forecast"]>["urgency"]>;
-// About to run out comes first: finished products are often bought already, or not wanted again.
-const URGENCY: { id: Urgency; title: string }[] = [
-  { id: "soon", title: "Finiscono entro 2 giorni" },
-  { id: "finished", title: "Finiti" },
-  { id: "week", title: "Finiscono entro una settimana" },
-];
-/** Suggestions shown before "Mostra tutti". */
-const FIRST_SUGGESTIONS = 5;
+const TITLES: Record<Urgency, string> = {
+  soon: "Finiscono entro 2 giorni",
+  finished: "Finiti",
+  week: "Finiscono entro una settimana",
+};
+const URGENCY = SUGGESTION_ORDER.map((id) => ({ id, title: TITLES[id] }));
 
 function Packages({ value, onChange, name }: { value: number | null; onChange: (v: number | null) => void; name: string }) {
   const [text, setText] = useState(value == null ? "" : String(value));
@@ -127,7 +126,7 @@ export function ShoppingPage() {
   const list = useShoppingList();
   const products = useProducts();
   const [showAll, setShowAll] = useState(false);
-  const suggestions = URGENCY.flatMap((u) => (pantry.data ?? []).filter((i) => i.suggested && !i.inList && i.forecast?.urgency === u.id));
+  const suggestions = orderedSuggestions(pantry.data ?? []);
   const shown = showAll ? suggestions : suggestions.slice(0, FIRST_SUGGESTIONS);
 
   return (

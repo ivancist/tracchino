@@ -60,7 +60,7 @@ export function StatsPage() {
 
   const maxTop = Math.max(1, ...(top.data ?? []).map((t) => t.totalCents));
 
-  // Consumption from the diary (last 30 days): monthly cost at the current pace, and per product in "Dove vanno i soldi".
+  // Consumption from the diary (last 14 days, recent ones weighing more): monthly cost at the current pace, and per product in "Dove vanno i soldi".
   const [cost] = useState(storedCost);
   const pantry = usePantry(cost.mode, cost.windowDays);
   const eaten = (pantry.data ?? []).filter((i) => i.rate != null);

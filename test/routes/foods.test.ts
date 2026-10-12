@@ -143,6 +143,35 @@ describe("foods and variants", () => {
   });
 });
 
+describe("foods: more cases", () => {
+  it("a product without a food named joins the food of its own name (any case) and inherits, leaving the food's values alone", async () => {
+    const first = await api.product({ name: "yogurt GRECO", brand: "Neogal", ...yogurt });
+    const second = await api.product({ name: "Yogurt greco", brand: "Fage", unit: "g" });
+    expect(await product(second)).toMatchObject({ foodId: (await product(first)).foodId, ownValues: false, kcal100: 97, protein100: 9 });
+    expect((await foods())[0]).toMatchObject({ productCount: 2, kcal100: 97 });
+  });
+
+  it("an edit that makes a product ml among grams → 400, and nothing changes", async () => {
+    const a = await api.product({ name: "Latte di avena", unit: "g", foodName: "Avena" });
+    const b = await api.product({ name: "Fiocchi", unit: "g", foodName: "Avena" });
+    const foodId = (await product(a)).foodId;
+    expect((await api.patch(`/api/products/${b}`, { name: "Fiocchi", unit: "ml", foodId })).status).toBe(400);
+    expect(await product(b)).toMatchObject({ unit: "g", foodId });
+  });
+
+  it("merging: a product with only a piece weight keeps it and takes the food's nutrition; own-valued variants stay as they are", async () => {
+    const eggs = await api.product({ name: "Uova", unit: "pz", kcal100: 128, avgPieceAmount: 60 });
+    const xl = await api.product({ name: "Uova XL", unit: "pz", avgPieceAmount: 73 });
+    const m = await api.product({ name: "Uova M", unit: "pz", foodName: "Uova medie" });
+    const own = await api.product({ name: "Uova bio", unit: "pz", foodName: "Uova medie", ownValues: true, kcal100: 140 });
+    const ids = await Promise.all([eggs, xl, m].map(async (id) => (await product(id)).foodId));
+    expect((await api.post("/api/foods/merge", { foodIds: [ids[0], ids[1], ids[2]], name: "Uova" })).status).toBe(200);
+    expect(await product(xl)).toMatchObject({ ownValues: true, avgPieceAmount: 73, kcal100: 128 });
+    expect(await product(m)).toMatchObject({ ownValues: false, avgPieceAmount: 60, kcal100: 128 });
+    expect(await product(own)).toMatchObject({ ownValues: true, kcal100: 140, avgPieceAmount: null });
+  });
+});
+
 describe("merge proposals", () => {
   /** A model that returns `groups` and records what it was asked. */
   function fakeAi(groups: FoodGroup[] | Error) {
