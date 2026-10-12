@@ -281,29 +281,35 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
       </Field>
       <Field
         label="Nome dell'alimento"
-        hint={food ? (food.productCount > 1 ? `Comune alle sue ${food.productCount} varianti` : undefined) : "Vuoto: il nome del prodotto"}
+        hint={food ? (food.productCount > 1 ? `Comune ai suoi ${food.productCount} prodotti` : undefined) : "Vuoto: il nome del prodotto"}
       >
         <input className="input" value={foodName} onChange={(e) => setFoodName(e.target.value)} placeholder={food ? undefined : name} required={!!food} />
       </Field>
-      {otherVariants > 0 && (
-        <>
+      {otherVariants > 0 && food && (
+        <fieldset className="value-scope" data-testid="values-scope">
+          <legend className="field-label">Valori nutrizionali e peso a pezzo</legend>
           <label className="check">
             <input
-              type="checkbox"
-              checked={ownValues}
-              onChange={(e) => {
-                setOwnValues(e.target.checked);
-                if (!e.target.checked && food) loadFoodValues(food);
+              type="radio"
+              name="values-scope"
+              checked={!ownValues}
+              onChange={() => {
+                setOwnValues(false);
+                loadFoodValues(food);
               }}
             />
-            Valori propri di questa variante
+            Uguali per tutti i prodotti «{food.name}» ({otherVariants + 1})
           </label>
-          <p className="muted small" data-testid="values-scope">
+          <label className="check">
+            <input type="radio" name="values-scope" checked={ownValues} onChange={() => setOwnValues(true)} />
+            Solo per questo prodotto
+          </label>
+          <p className="muted small">
             {ownValues
-              ? "Peso a pezzo e valori nutrizionali valgono solo per questa variante."
-              : `Peso a pezzo e valori nutrizionali sono quelli dell'alimento: modificarli li cambia per tutte le sue ${otherVariants + 1} varianti.`}
+              ? `Gli altri prodotti «${food.name}» non cambiano.`
+              : `Se li modifichi, cambiano per tutti e ${otherVariants + 1} i prodotti «${food.name}».`}
           </p>
-        </>
+        </fieldset>
       )}
       <Field label="Come lo compri">
         <select className="input" value={unit} onChange={(e) => setUnit(e.target.value as ProductUnit)}>

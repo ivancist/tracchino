@@ -26,12 +26,14 @@ test("alimento: varianti con i valori dell'alimento, una con valori propri; nuov
     await page.goto(`/prodotti/${fage}`);
     await expect(page.getByLabel("Alimento", { exact: true })).toHaveValue(String((await get(fage)).foodId));
     await expect(page.getByLabel("Nome dell'alimento")).toHaveValue(food);
-    await expect(page.getByTestId("values-scope")).toHaveText(/modificarli li cambia per tutte le sue 2 varianti/);
+    const scope = page.getByTestId("values-scope");
+    await expect(scope.getByLabel(`Uguali per tutti i prodotti «${food}» (2)`)).toBeChecked();
+    await expect(scope).toContainText(`Se li modifichi, cambiano per tutti e 2 i prodotti «${food}».`);
     await expect(page.getByLabel("kcal")).toHaveValue("97");
 
     // Own values for Fage: the other variant keeps the food's
-    await page.getByLabel("Valori propri di questa variante").check();
-    await expect(page.getByTestId("values-scope")).toHaveText("Peso a pezzo e valori nutrizionali valgono solo per questa variante.");
+    await scope.getByLabel("Solo per questo prodotto").check();
+    await expect(scope).toContainText(`Gli altri prodotti «${food}» non cambiano.`);
     await page.getByLabel("kcal").fill("57");
     await page.getByRole("button", { name: "Salva prodotto" }).click();
     await expect.poll(async () => (await get(fage)).kcal100).toBe(57);
