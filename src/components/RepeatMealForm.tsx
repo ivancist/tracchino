@@ -6,6 +6,8 @@ import { formatAmount, parseAmount } from "../../shared/quantity";
 import { diaryBatchInput } from "../../shared/schemas";
 import { formatNumber, parseDecimalInput } from "../format";
 import { useAddDiaryBatch, useProducts, useRecentMeals } from "../queries";
+import { useStockLookup } from "../stock";
+import { FinishedWarning } from "./FinishedWarning";
 import { ProductPicker, productLabel } from "./ProductPicker";
 import { ErrorText, Field, QueryState } from "./ui";
 
@@ -52,6 +54,7 @@ export function RepeatMealForm({ date, meal, onDone }: { date: string; meal: Mea
   const [lines, setLines] = useState<Line[]>([]);
   const [error, setError] = useState<unknown>(null);
 
+  const stock = useStockLookup();
   const productById = useMemo(() => new Map((products.data ?? []).map((p) => [p.id, p])), [products.data]);
 
   function choose(index: number) {
@@ -148,8 +151,20 @@ export function RepeatMealForm({ date, meal, onDone }: { date: string; meal: Mea
                         products={products.data ?? []}
                         value={product ?? null}
                         boost={boost}
+                        groupByFood
+                        stockOf={stock.variantOf}
                         onSelect={(p) => changeProduct(l, p)}
                       />
+                      {product && (
+                        <FinishedWarning
+                          product={product}
+                          stock={stock}
+                          onUse={(id) => {
+                            const other = productById.get(id);
+                            if (other) changeProduct(l, other);
+                          }}
+                        />
+                      )}
                       {l.usePortion ? (
                         <Field label={`Quante porzioni (${l.original.portionName ?? "porzione"})`}>
                           <input

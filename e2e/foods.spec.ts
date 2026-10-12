@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Product } from "../shared/api";
+import { addDays, todayRome } from "../shared/dates";
 
 // Foods and variants (phase 8): the product form picks the food, shows its shared values and can give a variant its own.
 // Everything carries a unique tag and is deleted afterwards (deleting the last variant deletes the food).
@@ -124,5 +125,56 @@ test("prodotti uguali: proposta dell'AI (finta) → unione con un escluso; un'al
     expect((await after(fiocchi)).foodId).not.toBe((await after(avena)).foodId);
   } finally {
     for (const id of created) await request.delete(`/api/products/${id}`);
+  }
+});
+
+test("diario e scontrino: prodotti raggruppati per alimento, con la scorta; avviso se finito, con l'altra marca da usare", async ({ page, request }, info) => {
+  const tag = uniqueTag(info.project.name);
+  const food = `Yogurt greco ${tag}`;
+  const today = todayRome();
+  const created = { products: [] as number[], receipts: [] as number[], diary: [] as number[] };
+  const post = async (path: string, data: unknown) => {
+    const res = await request.post(path, { data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
+    return ((await res.json()) as { id: number }).id;
+  };
+
+  try {
+    const a = await post("/api/products", { name: `Yogurt ${tag}`, brand: "Marca A", unit: "g", packageAmount: 500, foodName: food });
+    const b = await post("/api/products", { name: `Yogurt ${tag}`, brand: "Marca B", unit: "g", packageAmount: 500, foodName: food });
+    created.products.push(a, b);
+    const chainId = await post("/api/chains", { name: `E2E Alimenti ${tag}` });
+    const storeId = await post("/api/stores", { chainId, name: "Centro" });
+    created.receipts.push(await post("/api/receipts", { storeId, date: addDays(today, -3), items: [{ productId: a, priceFullCents: 250, packages: 1 }] }));
+    created.receipts.push(await post("/api/receipts", { storeId, date: addDays(today, -1), items: [{ productId: b, priceFullCents: 230, packages: 1 }] }));
+    // Brand A eaten up: finished; brand B untouched: 500 g
+    created.diary.push(await post("/api/diary", { date: addDays(today, -2), meal: "colazione", productId: a, amount: 500 }));
+
+    await page.goto(`/diario?data=${today}`);
+    await page.getByRole("button", { name: "+ Aggiungi a colazione" }).click();
+    const dialog = page.getByRole("dialog", { name: "Aggiungi a colazione" });
+    await dialog.getByLabel("Alimento").fill(food);
+    const group = dialog.getByRole("group", { name: food });
+    await expect(group.getByRole("option")).toHaveCount(2);
+    await expect(group.getByRole("option", { name: /Marca A/ })).toContainText("Finito");
+    await expect(group.getByRole("option", { name: /Marca B/ })).toContainText("500 g");
+    await page.screenshot({ path: info.outputPath("grouped-picker.png") });
+
+    // Picking the finished one: a warning (not blocking) offers brand B
+    await group.getByRole("option", { name: /Marca A/ }).click();
+    const warning = dialog.getByTestId("finished-warning");
+    await expect(warning).toContainText(`«Yogurt ${tag} (Marca A)» risulta finito`);
+    await warning.getByRole("button", { name: `Usa Yogurt ${tag} (Marca B) (500 g)` }).click();
+    await expect(dialog.getByLabel("Alimento")).toHaveValue(`Yogurt ${tag} · Marca B`);
+    await expect(warning).toHaveCount(0);
+
+    // Receipt: grouped too
+    await page.goto("/scontrini/nuovo");
+    await page.getByRole("combobox", { name: "Prodotto riga 1" }).fill(food);
+    await expect(page.getByRole("group", { name: food }).getByRole("option")).toHaveCount(2);
+  } finally {
+    for (const id of created.receipts) await request.delete(`/api/receipts/${id}`);
+    for (const id of created.diary) await request.delete(`/api/diary/${id}`);
+    for (const id of created.products) await request.delete(`/api/products/${id}`);
   }
 });

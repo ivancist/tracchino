@@ -5,6 +5,8 @@ import { formatAmount, parseAmount } from "../../shared/quantity";
 import { diaryEntryInput, portionInput } from "../../shared/schemas";
 import { formatNumber, parseDecimalInput } from "../format";
 import { useDeleteDiaryEntry, useFrequentProducts, usePortions, useProducts, useSaveDiaryEntry, useSavePortion } from "../queries";
+import { useStockLookup } from "../stock";
+import { FinishedWarning } from "./FinishedWarning";
 import { ProductForm } from "./ProductForm";
 import { ProductPicker } from "./ProductPicker";
 import { ConfirmButton, Dialog, ErrorText, Field, QueryState } from "./ui";
@@ -18,6 +20,7 @@ export function DiaryEntryForm({ date, meal: initialMeal, entry, onDone }: Props
   const save = useSaveDiaryEntry();
   const remove = useDeleteDiaryEntry();
   const savePortion = useSavePortion();
+  const stock = useStockLookup();
 
   const [meal, setMeal] = useState<Meal>(entry?.meal ?? initialMeal);
   const [productId, setProductId] = useState<number | null>(entry?.productId ?? null);
@@ -119,8 +122,20 @@ export function DiaryEntryForm({ date, meal: initialMeal, entry, onDone }: Props
           value={product}
           autoFocus={!entry}
           boost={boost}
+          groupByFood
+          stockOf={stock.variantOf}
           onSelect={selectProduct}
           onCreate={(name) => setCreatingProduct(name)}
+        />
+      )}
+      {product && (
+        <FinishedWarning
+          product={product}
+          stock={stock}
+          onUse={(id) => {
+            const other = products.data?.find((p) => p.id === id);
+            if (other) selectProduct(other);
+          }}
         />
       )}
       {product && product.kcal100 == null && (

@@ -412,6 +412,12 @@ Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dat
 
 Segnalazione dell'utente: burro di arachidi (unito al peanut butter) "finisce in 4 giorni" con 200 g, 50 g a pasto, ma da una settimana ne usa 30 g. Causa: media su 30 giorni (530 g / 13 giorni = 40,8 g) e mediana a pasto con 7 pasti da 50 g su 13. Ora finestra di 14 giorni con pesi lineari (oggi 14 … 13 giorni fa 1), media e mediane pesate (`dayWeight`, `weightedMedian` in `shared/pantry.ts`): 36,2 g al giorno, 30 g a pasto, finisce tra 5 giorni. Test ricalcolati a mano (tonno 2240/46, riso 3500/46 e 4900/60), caso reale del burro di arachidi; mutazione (pesi uguali) rilevata. 536 Vitest, 66 e2e.
 
+## Fase 8, passo 5: elenco raggruppato e avviso "finito" (2026-10-13)
+
+- `ProductPicker` con `groupByFood` (ricerca anche sul nome dell'alimento, gruppi con intestazione, al massimo 14 righe) e `stockOf` (scorta a destra); `src/stock.ts` `useStockLookup`; `FinishedWarning` (non blocca, propone le altre marche in casa). Usati in `DiaryEntryForm`, `RepeatMealForm` (con scorta e avviso) e nello scontrino (solo gruppi).
+- Corretto: nei dialog la tendina dei risultati era posizionata sopra il contenuto e veniva tagliata dal bordo del dialog; ora sta nel flusso (`.dialog .options`).
+- Test: e2e `foods.spec.ts` "prodotti raggruppati…" (gruppo con 2 prodotti, Finito e 500 g, avviso con "Usa … Marca B", scontrino raggruppato); mutazione (avviso mai mostrato) rilevata. 536 Vitest, 68 e2e ×2. Nessuna migrazione.
+
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").
 2. Workers AI come riserva della scansione: rimandato (PLAN §5).

@@ -795,6 +795,35 @@ ul.notice {
   background: var(--accent-soft);
 }
 
+/* In a dialog the list takes its room in the flow: floating, it was cut off at the dialog's bottom edge. */
+.dialog .options {
+  position: static;
+  margin-top: 2px;
+}
+
+.option > .badge,
+.option > .nowrap {
+  align-self: center;
+}
+
+/* A food's heading in a grouped product list, its products indented under it. */
+.option-group > ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.option-group-label {
+  padding: 0.5rem 0.75rem 0.15rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.option-group .option {
+  padding-left: 1.5rem;
+}
+
 .option.create {
   color: var(--accent);
   font-weight: 500;

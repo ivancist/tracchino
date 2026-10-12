@@ -388,6 +388,7 @@ function ReceiptEditor({ receipt, scan }: { receipt: ReceiptDetail | null; scan:
                   value={product}
                   autoFocus={focusKey === line.key}
                   label={`Prodotto riga ${index + 1}`}
+                  groupByFood
                   onSelect={(prod) => selectProduct(line.key, prod)}
                   onCreate={(name) => setCreatingProduct({ lineKey: line.key, name })}
                 />
