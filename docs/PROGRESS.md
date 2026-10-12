@@ -5,9 +5,9 @@ Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `f3cdcea`** (versione Worker `f424dcec`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
-- Migrazioni applicate in produzione: `0000`…`0011` (ultime: `0010_suggestion_dismissals`, `0011_foods`). Backup pre-migrazione in `backups/` (gitignored).
-- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3 (proposte di unione) e 4 (scorte, consumi e lista per alimento) pronti sul branch `foods-merge` (migrazione `0012`); poi il passo 5 (elenco unico con avviso nel diario e nello scontrino).
+- **Produzione = `main` = `12275e4`** (versione Worker `09ac04e9`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- Migrazioni applicate in produzione: `0000`…`0012` (ultime: `0011_foods`, `0012_food_merge_rejections`). Backup pre-migrazione in `backups/` (gitignored).
+- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3 (proposte di unione) e 4 (scorte, consumi e lista per alimento) in produzione; prossimo il passo 5 (elenco unico con avviso nel diario e nello scontrino).
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
@@ -398,7 +398,9 @@ Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dat
 - Ambiente: il D1 locale aveva circa 4.800 prodotti lasciati dagli e2e (2,3 MB per `/api/products`) e i test del barcode andavano in timeout; copiato nello scratchpad e azzerato, la suite scende da circa 48 s a 27 s.
 - Corretta un'instabilità già presente (richiesta dell'utente): scegliendo il prodotto prima che arrivassero gli ultimi prezzi del negozio, il prezzo non si precompilava (e2e "il prezzo si precompila" falliva 4 volte su 20). Ora la riga resta in attesa e si precompila all'arrivo, mai sopra un prezzo scritto. Nuovo e2e con la risposta trattenuta; 120/120 ripetuto, mutazione rilevata; suite 64/64 ×3.
 
-## Fase 8, passi 3 e 4 (branch `foods-merge`, 2026-10-13)
+## Fase 8, passi 3 e 4 (2026-10-13, in produzione)
+
+- In produzione dal 2026-10-13 (l'utente: "procedi con i passi 3 e 4"): backup `backups/d1-2026-10-13-pre-0012.sql`, migrazione applicata (tabella vuota, `ai_usage.proposals` a 0, conteggi invariati), fast-forward di `main` a `12275e4`, deploy (versione `09ac04e9`), smoke test (pagine, `/api/pantry`, `/api/foods`, POST proposte, unione e rifiuto) → 302.
 
 - Migrazione `0012_food_merge_rejections` (solo additiva): tabella delle coppie di alimenti rifiutate, colonna `ai_usage.proposals`.
 - Passo 3: `ReceiptAi.groupFoods` (Gemini, output validato con Zod), `POST /api/foods/proposals` (al massimo 10 al giorno), `/api/foods/merge`, `/api/foods/rejections`; UI `src/components/FoodProposals.tsx` in Prodotti.
