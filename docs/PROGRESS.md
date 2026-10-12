@@ -5,9 +5,9 @@ Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `12275e4`** (versione Worker `09ac04e9`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- **Produzione = `main` = `9275f70`** (versione Worker `d812e201`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0012` (ultime: `0011_foods`, `0012_food_merge_rejections`). Backup pre-migrazione in `backups/` (gitignored).
-- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3 (proposte di unione) e 4 (scorte, consumi e lista per alimento) in produzione; prossimo il passo 5 (elenco unico con avviso nel diario e nello scontrino).
+- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3, 4 e 5 in produzione (passo 5: versione `d812e201`, solo codice). Fase 8 completa, in attesa della revisione di fase.
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
