@@ -5,9 +5,9 @@ Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `9cb4fe7`** (versione Worker `8391e58b`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
-- Migrazioni applicate in produzione: `0000`…`0010` (ultime: `0009_receipt_split`, `0010_suggestion_dismissals`). Backup pre-migrazione in `backups/` (gitignored).
-- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (schema degli alimenti, migrazione `0011_foods`) pronto sul branch `foods-schema`, **migrazione in produzione da confermare con l'utente**; poi i passi 3–5.
+- **Produzione = `main` = `f3cdcea`** (versione Worker `f424dcec`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- Migrazioni applicate in produzione: `0000`…`0011` (ultime: `0010_suggestion_dismissals`, `0011_foods`). Backup pre-migrazione in `backups/` (gitignored).
+- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; in corso i passi 3 (proposte di unione) e 4 (scorte, consumi e lista per alimento), chiesti dall'utente il 2026-10-13; poi il passo 5.
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
@@ -382,7 +382,9 @@ Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dat
 - In produzione dal 2026-10-12, con l'ok dell'utente: backup `backups/d1-2026-10-12-pre-0010.sql`, migrazione applicata (tabella vuota, conteggi invariati), fast-forward di `main` a `9cb4fe7`, deploy (versione `8391e58b`), smoke test (`/`, `/spesa`, `/api/me`, `/api/pantry`, POST dismiss) → 302.
 - Ambiente: un primo giro di e2e aveva timeout casuali nel barcode; dopo il riavvio del dev server 60/60 due volte (Worker vecchio, come in "Note operative"). Il D1 locale ha circa 4.800 prodotti degli e2e.
 
-## Fase 8, passo 2: alimenti e varianti (branch `foods-schema`, 2026-10-12)
+## Fase 8, passo 2: alimenti e varianti (2026-10-12/13, in produzione)
+
+- In produzione dal 2026-10-13, con l'ok dell'utente: backup `backups/d1-2026-10-13-pre-0011.sql`, migrazione applicata; in produzione 78 prodotti in 77 alimenti, conteggi invariati, valori effettivi identici al backup per tutti i 78 prodotti; fast-forward di `main` a `f3cdcea`, deploy (versione `f424dcec`), smoke test → 302. Tra migrazione e deploy circa 2 minuti con il Worker vecchio (valori n.d., scritture fallite, nessun dato corrotto).
 
 - Migrazione `0011_foods` (scritta a mano, solo rename e colonne aggiunte; `products` non viene ricostruita): `product_groups` → `foods`, `group_id` → `food_id`, valori e peso a pezzo su `foods`, `products.own_values`, vista `product_facts` (valori effettivi). Ogni prodotto ha un alimento.
   - Provata su una copia dei dati di produzione (backup `d1-2026-10-12-pre-0010.sql`: migrazioni 0000–0009, dati, poi 0010–0011): 78 prodotti in 77 alimenti, Banane con 2 varianti (Chiquita con valori propri: 150 g a pezzo), conteggi invariati; **valori effettivi identici a prima per tutti i 78 prodotti** (confronto colonna per colonna).
