@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { eachDay } from "../../shared/dates";
 import type { UnitCost } from "../../shared/diary";
-import { consumptionRate, estimateStock, forecast, isReliable, monthlyUse, suggestedPackages, type PantryConsumption } from "../../shared/pantry";
+import {
+  consumptionRate,
+  estimateStock,
+  finishedForecast,
+  forecast,
+  isReliable,
+  monthlyUse,
+  suggestedPackages,
+  worthSuggesting,
+  type PantryConsumption,
+  type Rate,
+} from "../../shared/pantry";
 
 // The owner's real data (2026-09-29 → 2026-10-03): one Eurospin receipt on 29/9, breakfasts from 30/9.
 const TODAY = "2026-10-03";
@@ -13,7 +24,13 @@ const cost = (paidCents: number, amount: number): UnitCost => ({ paidCents, amou
 
 describe("estimateStock", () => {
   it("yogurt: 1 kg bought, 4 × 200 g eaten → 200 g left", () => {
-    expect(estimateStock([buy("2026-09-29")], daily(200), pkg(1000), TODAY)).toEqual({ amount: 200, estimated: false, since: "2026-09-29", corrected: false });
+    expect(estimateStock([buy("2026-09-29")], daily(200), pkg(1000), TODAY)).toEqual({
+      amount: 200,
+      estimated: false,
+      since: "2026-09-29",
+      corrected: false,
+      markedFinished: false,
+    });
   });
 
   it("chia 150 − 4 × 15 = 90 g; oats 500 − 4 × 50 = 300 g", () => {
@@ -51,6 +68,7 @@ describe("estimateStock", () => {
       estimated: false,
       since: "2026-10-01",
       corrected: true,
+      markedFinished: false,
     });
     // Made before that breakfast (createdAt 0 < 1): 1/10 counts too → 400 − 600, never below 0
     expect(estimateStock([buy("2026-09-29")], eaten, pkg(1000), TODAY, { date: "2026-10-01", amount: 400, createdAt: 0.5 })?.amount).toBe(0);
@@ -75,7 +93,7 @@ describe("estimateStock", () => {
 
 describe("consumptionRate", () => {
   it("divides by the logged days since the product was first eaten (yogurt 800 g / 4 days = 200, not 800 / 5)", () => {
-    expect(consumptionRate(daily(200), LOGGED, TODAY)).toEqual({ perDay: 200, typicalDay: 200, typicalMeal: 200, days: 4, eatenDays: 4 });
+    expect(consumptionRate(daily(200), LOGGED, TODAY)).toEqual({ perDay: 200, typicalDay: 200, typicalMeal: 200, days: 4, eatenDays: 4, lastEaten: TODAY });
   });
 
   it("days without a diary don't count", () => {
@@ -105,7 +123,7 @@ describe("consumptionRate", () => {
     expect(isReliable(consumptionRate([{ date: "2026-10-01", amount: 224 }], LOGGED, TODAY)!)).toBe(false); // 1/10, 2/10 (today not over)
     expect(isReliable(consumptionRate([{ date: "2026-09-30", amount: 224 }], LOGGED, TODAY)!)).toBe(true); // 30/9, 1/10, 2/10
     // The owner's tuna, eaten on 29/9: 224 g over 29/9…2/10 = 56 g/day (today, not over yet and without tuna, doesn't count)
-    expect(consumptionRate([{ date: "2026-09-29", amount: 224 }], LOGGED, TODAY)).toEqual({ perDay: 56, typicalDay: 224, typicalMeal: 224, days: 4, eatenDays: 1 });
+    expect(consumptionRate([{ date: "2026-09-29", amount: 224 }], LOGGED, TODAY)).toEqual({ perDay: 56, typicalDay: 224, typicalMeal: 224, days: 4, eatenDays: 1, lastEaten: "2026-09-29" });
     // Once today's main meals are logged it counts: 224 g / 5 days
     expect(consumptionRate([{ date: "2026-09-29", amount: 224 }], LOGGED, TODAY, 30, true)?.perDay).toBe(44.8);
   });
@@ -149,7 +167,7 @@ describe("consumptionRate", () => {
 });
 
 describe("forecast and suggestions", () => {
-  const rate = (perDay: number, typicalDay = perDay) => ({ perDay, typicalDay, typicalMeal: typicalDay, days: 4, eatenDays: 4 });
+  const rate = (perDay: number, typicalDay = perDay) => ({ perDay, typicalDay, typicalMeal: typicalDay, days: 4, eatenDays: 4, lastEaten: TODAY });
 
   it("yogurt 200 g at 200 g/day runs out tomorrow: urgent", () => {
     expect(forecast(200, rate(200), TODAY)).toEqual({ daysLeft: 1, runOutDate: "2026-10-04", urgency: "soon" });
@@ -178,7 +196,7 @@ describe("forecast and suggestions", () => {
 
 describe("monthlyUse", () => {
   it("yogurt: 1 package every 5 days, 6 a month, 6 kg × 4,40 €/kg = 26,40 €", () => {
-    expect(monthlyUse({ perDay: 200, typicalDay: 200, typicalMeal: 200, days: 4, eatenDays: 4 }, 1000, cost(440, 1000))).toEqual({
+    expect(monthlyUse({ perDay: 200, typicalDay: 200, typicalMeal: 200, days: 4, eatenDays: 4, lastEaten: TODAY }, 1000, cost(440, 1000))).toEqual({
       packageEveryDays: 5,
       packagesPerMonth: 6,
       costPerMonthCents: 2640,
@@ -186,7 +204,7 @@ describe("monthlyUse", () => {
   });
 
   it("chia: every 10 days, 3 a month, 450 g × 1,99 € / 150 g = 5,97 €", () => {
-    expect(monthlyUse({ perDay: 15, typicalDay: 15, typicalMeal: 15, days: 4, eatenDays: 4 }, 150, cost(199, 150))).toEqual({
+    expect(monthlyUse({ perDay: 15, typicalDay: 15, typicalMeal: 15, days: 4, eatenDays: 4, lastEaten: TODAY }, 150, cost(199, 150))).toEqual({
       packageEveryDays: 10,
       packagesPerMonth: 3,
       costPerMonthCents: 597,
@@ -194,8 +212,8 @@ describe("monthlyUse", () => {
   });
 
   it("unknown cost stays null (never bought), never 0; no package → only the cost", () => {
-    expect(monthlyUse({ perDay: 50, typicalDay: 50, typicalMeal: 50, days: 4, eatenDays: 4 }, 454, null)).toMatchObject({ costPerMonthCents: null, packagesPerMonth: 3.303964757709251 });
-    expect(monthlyUse({ perDay: 120, typicalDay: 120, typicalMeal: 120, days: 2, eatenDays: 2 }, null, cost(47, 480))).toEqual({
+    expect(monthlyUse({ perDay: 50, typicalDay: 50, typicalMeal: 50, days: 4, eatenDays: 4, lastEaten: TODAY }, 454, null)).toMatchObject({ costPerMonthCents: null, packagesPerMonth: 3.303964757709251 });
+    expect(monthlyUse({ perDay: 120, typicalDay: 120, typicalMeal: 120, days: 2, eatenDays: 2, lastEaten: TODAY }, null, cost(47, 480))).toEqual({
       packageEveryDays: null,
       packagesPerMonth: null,
       costPerMonthCents: 353, // 3600 g × 47 / 480 = 352.5 → 353
@@ -223,5 +241,46 @@ describe("estimateStock with split purchases", () => {
       "2026-09-03",
     );
     expect(s!.amount).toBe(100);
+  });
+});
+
+describe("worthSuggesting", () => {
+  const rate = (eatenDays: number, lastEaten: string): Rate => ({ perDay: 50, typicalDay: 50, typicalMeal: 50, days: 10, eatenDays, lastEaten });
+  const stock = (markedFinished = false) => ({ amount: 0, estimated: false, since: "2026-09-29", corrected: markedFinished, markedFinished });
+  const finished = finishedForecast(TODAY);
+
+  it("running out within a week is always suggested; later or unknown never", () => {
+    const left = { amount: 100, estimated: false, since: "2026-09-29", corrected: false, markedFinished: false };
+    expect(worthSuggesting(forecast(100, rate(1, "2026-09-01"), TODAY), rate(1, "2026-09-01"), left, TODAY)).toBe(true); // 2 days: soon
+    expect(worthSuggesting(forecast(350, rate(1, "2026-09-01"), TODAY), rate(1, "2026-09-01"), left, TODAY)).toBe(true); // 7 days: week
+    expect(worthSuggesting(forecast(351, rate(1, "2026-09-01"), TODAY), rate(1, "2026-09-01"), left, TODAY)).toBe(false);
+    expect(worthSuggesting(null, null, null, TODAY)).toBe(false);
+  });
+
+  it("finished: only if eaten on 3+ days of the window and last within 14 days (today included)", () => {
+    expect(worthSuggesting(finished, rate(3, TODAY), stock(), TODAY)).toBe(true); // jam, eaten every day
+    expect(worthSuggesting(finished, rate(2, TODAY), stock(), TODAY)).toBe(false); // avocado: 2 days
+    expect(worthSuggesting(finished, rate(1, TODAY), stock(), TODAY)).toBe(false); // tuna once, bought and eaten the same day
+    // 14 days back from 3/10 is 20/9 (3/10 included): eaten on 20/9 still counts, 19/9 doesn't (oats of the old brand)
+    expect(worthSuggesting(finished, rate(5, "2026-09-20"), stock(), TODAY)).toBe(true);
+    expect(worthSuggesting(finished, rate(5, "2026-09-19"), stock(), TODAY)).toBe(false);
+    expect(worthSuggesting(finished, null, stock(), TODAY)).toBe(false); // not eaten in the window
+  });
+
+  it("finished by the owner's correction: suggested, eaten often or not", () => {
+    expect(worthSuggesting(finished, null, stock(true), TODAY)).toBe(true);
+    expect(worthSuggesting(finished, rate(1, "2026-09-01"), stock(true), TODAY)).toBe(true);
+  });
+
+  it("marked finished only while nothing was bought after the correction", () => {
+    const adj = { date: "2026-10-01", amount: 0, createdAt: 10 };
+    expect(estimateStock([], [], pkg(112), TODAY, adj)?.markedFinished).toBe(true);
+    // Eaten after the correction: still nothing bought, still marked
+    expect(estimateStock([], [{ date: "2026-10-02", amount: 50 }], pkg(112), TODAY, adj)?.markedFinished).toBe(true);
+    // Bought (and eaten up) after it: finished by the count, no longer by the owner
+    const after = estimateStock([buy("2026-10-02")], [{ date: "2026-10-02", amount: 112, createdAt: 20 }], pkg(112), TODAY, adj);
+    expect(after).toMatchObject({ amount: 0, markedFinished: false });
+    // A correction that is not "finished"
+    expect(estimateStock([], [], pkg(112), TODAY, { ...adj, amount: 50 })?.markedFinished).toBe(false);
   });
 });

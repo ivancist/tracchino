@@ -12,6 +12,10 @@ export const SUGGEST_WITHIN_DAYS = 7;
 export const URGENT_WITHIN_DAYS = 2;
 /** A rate from fewer logged days is too unreliable to forecast or project a month (one meal of tuna ≠ 224 g a day). */
 export const MIN_RATE_DAYS = 3;
+/** A finished product is worth suggesting when eaten on at least this many days of the window… */
+export const FREQUENT_EATEN_DAYS = 3;
+/** …and last eaten within this many days (today included): one avocado, or a brand left for another, is not. */
+export const RECENT_EATEN_DAYS = 14;
 
 /** `createdAt` (ms) orders same-day records against a stock correction made that day. */
 /** `people`: the purchase was split among them, so only 1/people of it is mine (1 or absent: all mine). */
@@ -29,6 +33,8 @@ export type Stock = {
   since: string;
   /** The count starts from a correction made by the owner. */
   corrected: boolean;
+  /** The latest correction says "finished" and nothing was bought since. */
+  markedFinished: boolean;
 };
 
 /**
@@ -58,7 +64,13 @@ export function estimateStock(
   let amount = adjustment?.amount ?? 0;
   for (const e of events) amount = Math.max(0, amount + e.delta);
   // A split purchase leaves fractions of a gram: rounded once, at the end.
-  return { amount: Math.round(amount), estimated: bought.some((b) => b.q!.source === "estimated"), since, corrected: adjustment != null };
+  return {
+    amount: Math.round(amount),
+    estimated: bought.some((b) => b.q!.source === "estimated"),
+    since,
+    corrected: adjustment != null,
+    markedFinished: adjustment?.amount === 0 && bought.length === 0,
+  };
 }
 
 export type Rate = {
@@ -72,6 +84,8 @@ export type Rate = {
   days: number;
   /** Days the product was eaten in the window (frequency: eaten on `eatenDays` of `days` logged days). */
   eatenDays: number;
+  /** Latest day it was eaten in the window. */
+  lastEaten: string;
 };
 
 const median = (values: number[]) => {
@@ -115,6 +129,7 @@ export function consumptionRate(
     typicalMeal: median([...byMeal.values()]),
     days,
     eatenDays: byDay.size,
+    lastEaten: [...byDay.keys()].reduce((max, d) => (d > max ? d : max)),
   };
 }
 
@@ -139,6 +154,18 @@ export function forecast(stock: number, rate: Rate, today: string): Forecast {
   const urgency: Urgency | null =
     stock <= 0 ? "finished" : daysLeft <= URGENT_WITHIN_DAYS ? "soon" : daysLeft <= SUGGEST_WITHIN_DAYS ? "week" : null;
   return { daysLeft, runOutDate: addDays(today, Math.floor(daysLeft)), urgency };
+}
+
+/**
+ * Whether a forecast belongs in the suggestions. Running out within a week always does. Finished does only if the owner
+ * marked it so, or eats it often (FREQUENT_EATEN_DAYS in the window, last within RECENT_EATEN_DAYS): every product ever
+ * bought once and eaten up would otherwise be suggested forever.
+ */
+export function worthSuggesting(forecast: Forecast | null, rate: Rate | null, stock: Stock | null, today: string): boolean {
+  if (forecast?.urgency == null) return false;
+  if (forecast.urgency !== "finished") return true;
+  if (stock?.markedFinished) return true;
+  return rate != null && rate.eatenDays >= FREQUENT_EATEN_DAYS && rate.lastEaten >= addDays(today, -(RECENT_EATEN_DAYS - 1));
 }
 
 /** No stock left: finished today, whatever the rate (or without one: a product marked finished, not eaten lately). */

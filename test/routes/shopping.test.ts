@@ -124,6 +124,7 @@ describe("/api/pantry", () => {
       stock: { amount: 200, estimated: false, since: day(-4), corrected: false },
       forecast: { daysLeft: 1, runOutDate: day(1), urgency: "soon" },
       suggestedPackages: 1,
+      suggested: true,
       packageEveryDays: 5,
       packagesPerMonth: 6,
       costPerMonthCents: 2640, // 6000 g × 4,40 €/kg
@@ -137,12 +138,74 @@ describe("/api/pantry", () => {
     expect(items.map((i) => i.productId)).toEqual([yogurtA, tuna]);
   });
 
-  it("tuna bought and eaten the same day: finished and suggested (2 cans), even with 1 logged day", async () => {
+  it("tuna bought and eaten the same day: finished (2 cans to buy), but eaten once is not worth suggesting", async () => {
     await api.receipt({ storeId, date: day(0), items: [{ productId: tuna, priceFullCents: 238, packages: 2 }] });
     await api.post("/api/diary", { date: day(0), meal: "pranzo", productId: tuna, amount: 224 });
     const [t] = (await api.get<PantryItem[]>("/api/pantry")).body;
     expect(t).toMatchObject({ rate: { days: 1 }, stock: { amount: 0 }, forecast: { daysLeft: 0, runOutDate: day(0), urgency: "finished" }, suggestedPackages: 2 });
-    expect(t).toMatchObject({ packagesPerMonth: null, costPerMonthCents: null }); // one meal: no monthly projection
+    expect(t).toMatchObject({ packagesPerMonth: null, costPerMonthCents: null, suggested: false }); // one meal: no monthly projection
+  });
+
+  it("finished and eaten on 3 days, last 13 days ago → suggested; last 14 days ago → not", async () => {
+    await api.receipt({ storeId, date: day(-20), items: [{ productId: tuna, priceFullCents: 357, packages: 3 }] });
+    for (const d of [-17, -15, -13]) await api.post("/api/diary", { date: day(d), meal: "pranzo", productId: tuna, amount: 112 });
+    const t = async () => (await api.get<PantryItem[]>("/api/pantry")).body.find((i) => i.productId === tuna)!;
+    expect(await t()).toMatchObject({ stock: { amount: 0 }, rate: { eatenDays: 3, lastEaten: day(-13) }, forecast: { urgency: "finished" }, suggested: true });
+    // The same, a day earlier: eaten last 14 days ago (today is the 14th day back's +13)
+    await resetDb();
+    api = await createTestApi();
+    storeId = await api.store();
+    tuna = await api.product({ name: "Tonno", unit: "g", packageAmount: 112 });
+    await api.receipt({ storeId, date: day(-20), items: [{ productId: tuna, priceFullCents: 357, packages: 3 }] });
+    for (const d of [-18, -16, -14]) await api.post("/api/diary", { date: day(d), meal: "pranzo", productId: tuna, amount: 112 });
+    expect(await t()).toMatchObject({ stock: { amount: 0 }, rate: { eatenDays: 3, lastEaten: day(-14) }, suggested: false });
+  });
+
+  it("'Non ora' hides a suggestion for a week, 'Non suggerire' until bought again; buying brings both back", async () => {
+    await api.receipt({ storeId, date: day(-4), items: [{ productId: yogurtA, priceFullCents: 440, packages: 1 }] });
+    for (const d of [-3, -2, -1, 0]) await api.post("/api/diary", { date: day(d), meal: "colazione", productId: yogurtA, amount: 200 });
+    const y = async () => (await api.get<PantryItem[]>("/api/pantry")).body.find((i) => i.productId === yogurtA)!;
+    expect((await y()).suggested).toBe(true);
+
+    expect((await api.post(`/api/pantry/${yogurtA}/dismiss`, { mode: "later" })).status).toBe(201);
+    expect((await y()).suggested).toBe(false);
+    // A week: today and the 6 days after
+    const until = async () => (await env.DB.prepare("select until from suggestion_dismissals where product_id = ?").bind(yogurtA).first<{ until: string | null }>())?.until;
+    expect(await until()).toBe(day(6));
+    // Ended yesterday: suggested again
+    await env.DB.prepare("update suggestion_dismissals set until = ? where product_id = ?").bind(day(-1), yogurtA).run();
+    expect((await y()).suggested).toBe(true);
+
+    // "Non suggerire" replaces "Non ora" (one row per product), with no end
+    await api.post(`/api/pantry/${yogurtA}/dismiss`, { mode: "later" });
+    await api.post(`/api/pantry/${yogurtA}/dismiss`, { mode: "never" });
+    expect(await until()).toBeNull();
+    expect((await y()).suggested).toBe(false);
+    // Still there the forecast and the list: only the suggestion is hidden
+    expect((await y()).forecast?.urgency).toBe("soon");
+
+    // A receipt of another product doesn't bring it back; one buying it does
+    await api.receipt({ storeId, date: day(0), items: [{ productId: tuna, priceFullCents: 119, packages: 1 }] });
+    expect((await y()).suggested).toBe(false);
+    await api.receipt({ storeId, date: day(0), items: [{ productId: yogurtA, priceFullCents: 110, packages: 1 }] });
+    expect(await until()).toBeUndefined();
+  });
+
+  it.each([
+    ["an unknown mode", { mode: "forever" }],
+    ["no mode", {}],
+  ])("rejects dismissing with %s (400); unknown product → 404", async (_name, body) => {
+    expect((await api.post(`/api/pantry/${tuna}/dismiss`, body)).status).toBe(400);
+    expect((await api.post("/api/pantry/9999/dismiss", { mode: "never" })).status).toBe(404);
+  });
+
+  it("merging products keeps the target's dismissal, or takes the source's; deleting a product drops it", async () => {
+    await api.post(`/api/pantry/${yogurtB}/dismiss`, { mode: "never" });
+    expect((await api.post(`/api/products/${yogurtB}/merge`, { intoId: yogurtA })).status).toBe(200);
+    const rows = async () => (await env.DB.prepare("select product_id as id, until from suggestion_dismissals").all()).results;
+    expect(await rows()).toEqual([{ id: yogurtA, until: null }]);
+    expect((await api.del(`/api/products/${yogurtA}`)).status).toBe(204);
+    expect(await rows()).toEqual([]);
   });
 
   it("cost mode 'last' uses the latest price; no package size → no packages", async () => {
@@ -184,7 +247,7 @@ describe("/api/pantry", () => {
     // Shared yogurt: only 100 g left, not 400
     expect((await api.post(`/api/pantry/${yogurtA}/stock`, { amount: 100 })).status).toBe(201);
     let y = (await api.get<PantryItem[]>("/api/pantry")).body.find((i) => i.productId === yogurtA)!;
-    expect(y.stock).toEqual({ amount: 100, estimated: false, since: day(0), corrected: true });
+    expect(y.stock).toEqual({ amount: 100, estimated: false, since: day(0), corrected: true, markedFinished: false });
     expect(y.forecast).toMatchObject({ urgency: "soon", runOutDate: day(0) }); // 100 g at 200 g/day: today
     // Today's breakfast, logged after the correction, is taken off it
     await api.post("/api/diary", { date: day(0), meal: "colazione", productId: yogurtA, amount: 200 });
@@ -203,7 +266,14 @@ describe("/api/pantry", () => {
   it("a product marked finished shows up even if not eaten lately: suggested, 1 package", async () => {
     expect((await api.post(`/api/pantry/${tuna}/stock`, { amount: 0 })).status).toBe(201);
     const [t] = (await api.get<PantryItem[]>("/api/pantry")).body;
-    expect(t).toMatchObject({ productId: tuna, rate: null, stock: { amount: 0, corrected: true }, forecast: { urgency: "finished" }, suggestedPackages: 1 });
+    expect(t).toMatchObject({
+      productId: tuna,
+      rate: null,
+      stock: { amount: 0, corrected: true, markedFinished: true },
+      forecast: { urgency: "finished" },
+      suggestedPackages: 1,
+      suggested: true,
+    });
   });
 
   it.each([

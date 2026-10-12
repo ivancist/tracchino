@@ -255,3 +255,19 @@ export const stockAdjustments = sqliteTable(
     check("stock_adjustments_amount_chk", sql`${t.amount} >= 0`),
   ],
 );
+
+/**
+ * Suggestions the owner turned down: hidden until `until` included ("Non ora": a week), or until bought again (`until`
+ * null: "Non suggerire"). Saving a receipt that buys the product drops its row, whatever the kind.
+ */
+export const suggestionDismissals = sqliteTable(
+  "suggestion_dismissals",
+  {
+    productId: integer("product_id")
+      .primaryKey()
+      .references(() => products.id, { onDelete: "cascade" }),
+    until: text("until"),
+    createdAt: createdAt(),
+  },
+  (t) => [isoDateCheck("suggestion_dismissals_until_chk", t.until)],
+);

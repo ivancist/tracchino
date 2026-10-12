@@ -275,9 +275,9 @@ export type PantryItem = {
    * Consumption over the last 30 days: g/ml per logged day, on a typical day and in a typical meal it is eaten, logged days since first eaten
    * (under MIN_RATE_DAYS: no forecast nor monthly use) and days eaten. null when not eaten lately (stock corrected only).
    */
-  rate: { perDay: number; typicalDay: number; typicalMeal: number; days: number; eatenDays: number } | null;
-  /** null: never bought in the app nor corrected, or a purchase with unknown quantity. */
-  stock: { amount: number; estimated: boolean; since: string; corrected: boolean } | null;
+  rate: { perDay: number; typicalDay: number; typicalMeal: number; days: number; eatenDays: number; lastEaten: string } | null;
+  /** null: never bought in the app nor corrected, or a purchase with unknown quantity. markedFinished: corrected to 0, nothing bought since. */
+  stock: { amount: number; estimated: boolean; since: string; corrected: boolean; markedFinished: boolean } | null;
   forecast: { daysLeft: number; runOutDate: string; urgency: "finished" | "soon" | "week" | null } | null;
   suggestedPackages: number | null;
   packageEveryDays: number | null;
@@ -285,4 +285,6 @@ export type PantryItem = {
   costPerMonthCents: number | null;
   costEstimated: boolean;
   inList: boolean;
+  /** Worth suggesting (`worthSuggesting`) and not turned down ("Non ora", "Non suggerire"). Already on the list or not. */
+  suggested: boolean;
 };

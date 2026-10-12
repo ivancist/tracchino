@@ -5,14 +5,25 @@ import { ShoppingTabs } from "../components/ShoppingTabs";
 import { ErrorText, PageHeader, QueryState } from "../components/ui";
 import { storedCost } from "../costPreference";
 import { grams, productTitle as label, stockText } from "../pantryText";
-import { useAddShoppingItem, useDeleteShoppingItem, usePantry, useProducts, useShoppingList, useUpdateShoppingItem } from "../queries";
+import {
+  useAddShoppingItem,
+  useDeleteShoppingItem,
+  useDismissSuggestion,
+  usePantry,
+  useProducts,
+  useShoppingList,
+  useUpdateShoppingItem,
+} from "../queries";
 
 type Urgency = NonNullable<NonNullable<PantryItem["forecast"]>["urgency"]>;
+// About to run out comes first: finished products are often bought already, or not wanted again.
 const URGENCY: { id: Urgency; title: string }[] = [
-  { id: "finished", title: "Finiti" },
   { id: "soon", title: "Finiscono entro 2 giorni" },
+  { id: "finished", title: "Finiti" },
   { id: "week", title: "Finiscono entro una settimana" },
 ];
+/** Suggestions shown before "Mostra tutti". */
+const FIRST_SUGGESTIONS = 5;
 
 function Packages({ value, onChange, name }: { value: number | null; onChange: (v: number | null) => void; name: string }) {
   const [text, setText] = useState(value == null ? "" : String(value));
@@ -38,9 +49,10 @@ function Packages({ value, onChange, name }: { value: number | null; onChange: (
 
 function Suggestion({ item }: { item: PantryItem }) {
   const add = useAddShoppingItem();
+  const dismiss = useDismissSuggestion();
   const [packages, setPackages] = useState(item.suggestedPackages);
   return (
-    <li className="shopping-row" data-testid="suggestion">
+    <li className="shopping-row suggestion-row" data-testid="suggestion">
       <div className="shopping-main">
         <strong>{label(item)}</strong>
         <div className="muted small">{stockText(item)}</div>
@@ -54,6 +66,15 @@ function Suggestion({ item }: { item: PantryItem }) {
       >
         + Aggiungi
       </button>
+      <div className="suggestion-actions">
+        <button type="button" className="link small" disabled={dismiss.isPending} onClick={() => dismiss.mutate({ productId: item.productId, mode: "later" })}>
+          Non ora
+        </button>
+        <button type="button" className="link small" disabled={dismiss.isPending} onClick={() => dismiss.mutate({ productId: item.productId, mode: "never" })}>
+          Non suggerire
+        </button>
+        {dismiss.error && <ErrorText error={dismiss.error} />}
+      </div>
     </li>
   );
 }
@@ -105,7 +126,9 @@ export function ShoppingPage() {
   const pantry = usePantry(cost.mode, cost.windowDays);
   const list = useShoppingList();
   const products = useProducts();
-  const suggestions = (pantry.data ?? []).filter((i) => i.forecast?.urgency != null && !i.inList);
+  const [showAll, setShowAll] = useState(false);
+  const suggestions = URGENCY.flatMap((u) => (pantry.data ?? []).filter((i) => i.suggested && !i.inList && i.forecast?.urgency === u.id));
+  const shown = showAll ? suggestions : suggestions.slice(0, FIRST_SUGGESTIONS);
 
   return (
     <>
@@ -127,7 +150,7 @@ export function ShoppingPage() {
         <QueryState isLoading={pantry.isLoading} error={pantry.error} />
         {pantry.data && suggestions.length === 0 && <p className="muted">Niente sta per finire, secondo scorte e diario.</p>}
         {URGENCY.map((u) => {
-          const group = suggestions.filter((s) => s.forecast!.urgency === u.id);
+          const group = shown.filter((s) => s.forecast!.urgency === u.id);
           return (
             group.length > 0 && (
               <div key={u.id} data-testid={`urgency-${u.id}`}>
@@ -139,6 +162,12 @@ export function ShoppingPage() {
             )
           );
         })}
+        {suggestions.length > shown.length && (
+          <button type="button" className="link" onClick={() => setShowAll(true)}>
+            Mostra tutti ({suggestions.length})
+          </button>
+        )}
+        <p className="muted small">"Non ora" li nasconde per una settimana, "Non suggerire" finché non li ricompri.</p>
       </section>
     </>
   );

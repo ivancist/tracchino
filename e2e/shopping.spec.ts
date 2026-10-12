@@ -20,12 +20,16 @@ test("spesa: suggerito → aggiunto → scontrino → esce; consumi in statistic
     const storeId = await post("/api/stores", { chainId, name: "Centro" });
     const yogurt = await post("/api/products", { name: `Yogurt ${tag}`, unit: "g", packageAmount: 1000 });
     const tuna = await post("/api/products", { name: `Tonno ${tag}`, unit: "g", packageAmount: 112 });
-    created.products.push(yogurt, tuna);
+    const kefir = await post("/api/products", { name: `Kefir ${tag}`, unit: "ml", packageAmount: 500 });
+    created.products.push(yogurt, tuna, kefir);
     // 1 kg of yogurt bought 4 days ago, 200 g a day since → 200 g left, runs out tomorrow
     created.receipts.push(await post("/api/receipts", { storeId, date: addDays(today, -4), items: [{ productId: yogurt, priceFullCents: 440, packages: 1 }] }));
     for (const d of [-3, -2, -1, 0]) created.diary.push(await post("/api/diary", { date: addDays(today, d), meal: "colazione", productId: yogurt, amount: 200 }));
     // Tuna eaten but never bought in the app: no forecast, so never suggested
     created.diary.push(await post("/api/diary", { date: today, meal: "pranzo", productId: tuna, amount: 224 }));
+    // Kefir: 500 ml, 150 ml a day for 3 days → 50 ml left, turned down below
+    created.receipts.push(await post("/api/receipts", { storeId, date: addDays(today, -3), items: [{ productId: kefir, priceFullCents: 199, packages: 1 }] }));
+    for (const d of [-2, -1, 0]) created.diary.push(await post("/api/diary", { date: addDays(today, d), meal: "snack", productId: kefir, amount: 150 }));
 
     await page.goto("/spesa");
     const nav = page.getByRole("navigation", { name: "Sezioni" });
@@ -34,6 +38,18 @@ test("spesa: suggerito → aggiunto → scontrino → esce; consumi in statistic
     const suggestion = page.getByTestId("urgency-soon").getByTestId("suggestion").filter({ hasText: `Yogurt ${tag}` });
     await expect(suggestion).toContainText(/Restano 200 g · finisce domani/);
     await expect(page.getByTestId("suggestion").filter({ hasText: `Tonno ${tag}` })).toHaveCount(0);
+    // Leftovers of other runs may fill the first five
+    const showAll = page.getByRole("button", { name: /^Mostra tutti/ });
+    if (await showAll.isVisible()) await showAll.click();
+
+    // "Non ora": gone from the suggestions, for a week
+    const kefirRow = page.getByTestId("suggestion").filter({ hasText: `Kefir ${tag}` });
+    await expect(kefirRow).toContainText("Restano 50 ml");
+    await page.screenshot({ path: info.outputPath("suggestions.png"), fullPage: true });
+    await kefirRow.getByRole("button", { name: "Non ora" }).click();
+    await expect(kefirRow).toHaveCount(0);
+    const pantry = (await (await request.get("/api/pantry")).json()) as { productId: number; suggested: boolean; forecast: { urgency: string } | null }[];
+    expect(pantry.find((i) => i.productId === kefir)).toMatchObject({ suggested: false, forecast: { urgency: "soon" } });
 
     // Accept it with 2 packages instead of the suggested 1
     const qty = suggestion.getByLabel(`Confezioni di Yogurt ${tag}`);

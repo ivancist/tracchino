@@ -131,6 +131,8 @@ export const receiptRoutes = new Hono<AppEnv>()
       ...aliasStatements(d1, input.storeId, input.items, true),
       // A new receipt takes what was bought off the shopping list (editing a saved receipt doesn't).
       ...(await shoppingListStatements(d1, input.items)),
+      // Bought again: suggestions turned down ("Non ora", "Non suggerire") come back.
+      d1.prepare("delete from suggestion_dismissals where product_id in (select value from json_each(?))").bind(JSON.stringify(input.items.map((i) => i.productId))),
     ]);
     return c.json<Created>({ id: created!.results[0]!.id }, 201);
   })

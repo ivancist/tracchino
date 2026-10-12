@@ -167,6 +167,8 @@ export const productRoutes = new Hono<AppEnv>()
       d1
         .prepare("delete from shopping_list_items where product_id = ?1 and id <> (select min(id) from shopping_list_items where product_id = ?1)")
         .bind(intoId),
+      // The target's own dismissal wins; the source's goes with it (cascade).
+      d1.prepare("update or ignore suggestion_dismissals set product_id = ?1 where product_id = ?2").bind(intoId, fromId),
       // An alias the target already has for the same chain wins; the duplicate is dropped with the source (cascade).
       d1.prepare("update or ignore product_aliases set product_id = ?1 where product_id = ?2").bind(intoId, fromId),
       d1.prepare("delete from products where id = ?").bind(fromId),

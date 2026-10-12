@@ -2,7 +2,7 @@
 
 Webapp personale (un solo utente) per registrare la spesa, i valori nutrizionali dei prodotti e un diario alimentare, e per analizzare quanto costa mangiare in un certo modo.
 
-Ultimo aggiornamento: 2026-10-04
+Ultimo aggiornamento: 2026-10-12
 
 ---
 
@@ -177,12 +177,14 @@ Aliases per **catena** e non per singolo negozio: lo stesso Esselunga in due cit
 ### Fase 7 — Lista della spesa e scorte
 Richiesta dell'utente (2026-10-03): prevedere quando finisce un prodotto in base al diario, suggerire cosa comprare, sapere ogni quanto si consuma una confezione e quanto costa al mese. La lista resta flessibile.
 - **Scorta stimata** per prodotto = acquisti registrati nell'app − consumi del diario, a partire dal primo acquisto nell'app.
-  - **Correzione della scorta** (aggiunta il 2026-10-03 su richiesta dell'utente, che mangia anche con altri e segna solo le proprie porzioni; sostituisce la scelta iniziale "nessuna correzione"): "ne ho ancora X" oppure "finito". Conta solo l'ultima; da lì si riparte con gli acquisti e il diario successivi (nello stesso giorno, quelli registrati dopo la correzione). Vale anche per prodotti mai comprati nell'app. Un prodotto segnato "finito" viene suggerito anche se non è nel diario recente (1 confezione).
+  - **Correzione della scorta** (aggiunta il 2026-10-03 su richiesta dell'utente, che mangia anche con altri e segna solo le proprie porzioni; sostituisce la scelta iniziale "nessuna correzione"): "ne ho ancora X" oppure "finito". Conta solo l'ultima; da lì si riparte con gli acquisti e il diario successivi (nello stesso giorno, quelli registrati dopo la correzione). Vale anche per prodotti mai comprati nell'app. Un prodotto segnato "finito" viene suggerito anche se non è nel diario recente (1 confezione), finché non lo si ricompra o lo si rifiuta.
   - Quantità degli acquisti come in `shared/pricing.ts` (confezioni × peso della confezione, pesata o stimata con "≈").
   - Un acquisto con quantità sconosciuta rende sconosciuta la scorta. Prodotti mai comprati nell'app → nessuna previsione.
   - Nello stesso giorno l'acquisto viene prima del consumo. La scorta non scende mai sotto 0: aver mangiato più del comprato vuol dire che c'era altra scorta, ignota.
 - **Consumo giornaliero** = grammi mangiati negli ultimi 30 giorni / giorni registrati nel diario dalla prima volta che il prodotto è stato mangiato in quella finestra (yogurt 4 × 200 g in 4 giorni registrati → 200 g/giorno, non 160 contando anche il giorno prima). Come nell'analisi della dieta, un giorno senza diario non conta. **Il giorno in corso** conta solo se è finito nel diario (colazione, pranzo e cena registrati) o se il prodotto è già stato mangiato oggi: il riso prima di cena non è "non mangiato oggi" (richiesta dell'utente, 2026-10-03). Si mostra quanto se ne mangia **a pasto** (mediana dei pasti che lo contengono: riso 100 g), non la media al giorno, che resta solo per previsioni e consumo mensile. Con meno di **3 giorni registrati** dalla prima volta che il prodotto è stato mangiato, niente previsione né consumo mensile: un solo pasto di tonno (224 g) non vuol dire 224 g al giorno.
-- **Previsione**: giorni rimasti = scorta / consumo giornaliero; data in cui finisce. Fasce di urgenza: **finito** (scorta 0), **entro 2 giorni**, **entro 7 giorni**. Oltre i 7 giorni non si suggerisce. Una scorta a 0 è "finito" (e si suggerisce) anche con meno di 3 giorni di diario.
+- **Previsione**: giorni rimasti = scorta / consumo giornaliero; data in cui finisce. Fasce di urgenza: **finito** (scorta 0), **entro 2 giorni**, **entro 7 giorni**. Oltre i 7 giorni non si suggerisce. Una scorta a 0 è "finito" anche con meno di 3 giorni di diario.
+- **Quali finiti si suggeriscono** (2026-10-12, segnalazione dell'utente: "tantissimi suggerimenti senza motivo", dovuti a prodotti comprati una volta e finiti, o a marche abbandonate, suggeriti per sempre): un prodotto finito si suggerisce solo se è stato mangiato in almeno **3 giorni** degli ultimi 30 e l'ultima volta **negli ultimi 14 giorni** (oggi compreso), oppure se l'utente l'ha segnato "finito" e da allora non l'ha ricomprato (scelta dell'utente). "Entro 2 / 7 giorni" si suggerisce sempre.
+- **Rifiutare un suggerimento**: "Non ora" lo nasconde per 7 giorni (oggi compreso), "Non suggerire" finché non lo si ricompra; salvare uno scontrino che lo compra annulla entrambi. Nei Suggeriti vengono prima "entro 2 giorni", poi "Finiti", poi "entro una settimana"; se ne vedono 5, gli altri con "Mostra tutti".
 - **Quantità suggerita** in confezioni = consumo tipico di un giorno in cui il prodotto si mangia (mediana) / peso della confezione, arrotondato per eccesso, almeno 1 (tonno: 224 g in un pasto, confezione 112 g → 2). Senza peso della confezione: nessuna quantità. Si modifica a mano.
 - **Lista**: contiene solo ciò che l'utente sceglie. Sopra, "Suggeriti" per urgenza con "+ aggiungi" e quantità modificabile; si aggiunge anche qualsiasi prodotto o una voce libera ("candele"). I prodotti già in lista non compaiono nei suggeriti. Si spunta per togliere.
 - **Scontrino salvato** (nuovo, scansionato o manuale): le voci in lista dello stesso prodotto o dello **stesso gruppo** (altra marca) scalano delle confezioni comprate e spariscono a 0; una riga senza confezioni indicate vale 1 (come in `shared/pricing.ts`), una voce senza confezioni sparisce con qualsiasi acquisto. Le voci libere restano. Modificare uno scontrino già salvato non tocca la lista. Al massimo 500 voci.
@@ -197,6 +199,16 @@ Richiesta dell'utente (2026-10-03): prevedere quando finisce un prodotto in base
   - scheda prodotto: prima la confezione (peso o volume) e il prezzo a confezione dell'ultimo acquisto, con €/kg; poi scorta (con correzione) e consumi; poi prezzi nel tempo e negozi, porzioni, dati del prodotto;
   - nei Suggeriti della lista resta "Restano 200 g · finisce domani" (scelta dell'utente).
 - **Verifiche**: test della scorta e della previsione calcolati a mano sui dati reali (yogurt 1 kg − 4 × 200 g → 200 g, finisce domani; chia 90 g a 15 g/giorno → 6 giorni; avena 300 g a 50 g/giorno → 6 giorni; tonno 2 × 112 g mangiati → finito, 2 confezioni suggerite); scorta mai negativa; giorni senza diario esclusi; route della lista (400/401); scontrino salvato → voce scalata o rimossa, anche per un'altra marca dello stesso gruppo; e2e "suggerito → aggiunto → scontrino → sparisce".
+
+### Fase 8 — Alimenti e varianti (al posto dei gruppi)
+Richiesta dell'utente (2026-10-12): i gruppi sono scomodi. Banane sfuse e Chiquita hanno gli stessi valori ma richiedono un gruppo per confrontare i prezzi; tre marche di yogurt greco (e due di fiocchi d'avena) diventano tre prodotti mangiati di rado, e questo falsa frequenza, consumi, previsioni e lista.
+- Il concetto principale è l'**alimento** ("Yogurt greco", "Banane"); marche e confezioni sono **varianti** ("Neogal 1 kg", "Chiquita", "sfuse"). Ogni prodotto è variante di un alimento; i gruppi spariscono (il gruppo "Banane" diventa un alimento).
+- **Valori nutrizionali e peso medio a pezzo** sull'alimento; una variante li eredita, oppure ha "Valori propri" (tutta la tabella insieme, non campo per campo: scelta dell'utente). Il peso a pezzo ereditato permette di sommare in grammi varianti a peso e a pezzi (banane sfuse in g, Chiquita a pezzi).
+- **Scorte, consumi, previsioni, suggerimenti e lista** per alimento, sommando le varianti; anche "Non ora" / "Non suggerire" valgono per l'alimento.
+- **Prezzi**: confronto tra varianti e negozi sempre disponibile per alimento, e per singola variante.
+- **Diario e scontrino**: si sceglie sempre la variante (scelta dell'utente), da un **elenco unico** che mostra le varianti raggruppate per alimento con la scorta accanto. Scegliere una variante finita mostra un **avviso**, senza bloccare.
+- **Migrazione**: ogni prodotto diventa un alimento con una variante (il gruppo Banane un alimento con due). Poi l'app **propone unioni da confermare** (nomi simili: yogurt greco, fiocchi d'avena, piselli, uova…); niente unioni automatiche.
+- Passi, ciascuno in produzione da solo: (1) suggerimenti ✅ (vedi Fase 7); (2) schema e migrazione; (3) proposte di unione; (4) scorte, consumi, lista e prezzi per alimento; (5) elenco unico con avviso nel diario e nello scontrino.
 
 ---
 

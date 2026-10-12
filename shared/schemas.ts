@@ -226,3 +226,8 @@ export const pantryQuery = costOptions;
 /** Stock correction: g/ml left today (0 = finished). */
 export const stockInput = z.object({ amount: z.number().int().min(0).max(1_000_000) });
 export type StockInput = z.input<typeof stockInput>;
+
+/** Turning a suggestion down: "later" hides it for DISMISS_LATER_DAYS, "never" until it is bought again. */
+export const dismissInput = z.object({ mode: z.enum(["later", "never"]) });
+export type DismissInput = z.input<typeof dismissInput>;
+export const DISMISS_LATER_DAYS = 7;

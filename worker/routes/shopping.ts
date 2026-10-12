@@ -11,12 +11,13 @@ import {
   isReliable,
   monthlyUse,
   suggestedPackages,
+  worthSuggesting,
   type PantryConsumption,
   type StockAdjustment,
 } from "../../shared/pantry";
 import type { ProductQuantityInfo } from "../../shared/pricing";
 import { applyPurchases, type BoughtLine, type ListEntry } from "../../shared/shopping";
-import { pantryQuery, shoppingItemInput, shoppingItemUpdate, stockInput } from "../../shared/schemas";
+import { DISMISS_LATER_DAYS, dismissInput, pantryQuery, shoppingItemInput, shoppingItemUpdate, stockInput } from "../../shared/schemas";
 import type { ProductUnit } from "../../shared/types";
 import type { AppEnv } from "../app";
 import { isDayComplete } from "../diary-day";
@@ -115,7 +116,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const today = todayRome();
     const from = addDays(today, -(CONSUMPTION_WINDOW_DAYS - 1));
     const d1 = c.env.DB;
-    const [products, diary, logged, purchases, adjustments, list] = await d1.batch<unknown>([
+    const [products, diary, logged, purchases, adjustments, list, dismissals] = await d1.batch<unknown>([
       d1
         .prepare(`select id, name, brand, unit, package_amount as packageAmount, avg_piece_amount as avgPieceAmount from products where id in ${SCOPE}`)
         .bind(from, today),
@@ -141,10 +142,13 @@ export const pantryRoutes = new Hono<AppEnv>()
          ) where rn = 1`,
       ),
       d1.prepare("select distinct product_id as productId from shopping_list_items where product_id is not null"),
+      // Turned down: "Non suggerire" (no end) or "Non ora" still running.
+      d1.prepare("select product_id as productId from suggestion_dismissals where until is null or until >= ?").bind(today),
     ]);
     const todayComplete = await isDayComplete(d1, today);
     const loggedDays = (logged!.results as { date: string }[]).map((r) => r.date);
     const inList = new Set((list!.results as { productId: number }[]).map((r) => r.productId));
+    const dismissed = new Set((dismissals!.results as { productId: number }[]).map((r) => r.productId));
     const latestAdjustment = new Map((adjustments!.results as (StockAdjustment & { productId: number })[]).map((a) => [a.productId, a]));
     const eatenBy = new Map<number, PantryConsumption[]>();
     for (const e of diary!.results as (PantryConsumption & { productId: number })[]) eatenBy.set(e.productId, [...(eatenBy.get(e.productId) ?? []), e]);
@@ -160,6 +164,8 @@ export const pantryRoutes = new Hono<AppEnv>()
       const stock = estimateStock(bought, eaten, p, today, latestAdjustment.get(p.id) ?? null);
       const cost = unitCost(bought, p, today, costMode, windowDays);
       const reliable = rate != null && isReliable(rate);
+      // No stock left is "finished" even without a usable rate (tuna bought and eaten the same day, or marked finished).
+      const outlook = !stock ? null : stock.amount <= 0 ? finishedForecast(today) : reliable ? forecast(stock.amount, rate, today) : null;
       const use = reliable ? monthlyUse(rate, p.packageAmount, cost) : { packageEveryDays: null, packagesPerMonth: null, costPerMonthCents: null };
       return {
         productId: p.id,
@@ -171,17 +177,35 @@ export const pantryRoutes = new Hono<AppEnv>()
         lastPurchase: bought.length ? (({ date, paidCents, packages, pieces, amount }) => ({ date, paidCents, packages, pieces, amount }))(bought.at(-1)!) : null,
         rate,
         stock,
-        // No stock left is "finished" even without a usable rate (tuna bought and eaten the same day, or marked finished).
-        forecast: !stock ? null : stock.amount <= 0 ? finishedForecast(today) : reliable ? forecast(stock.amount, rate, today) : null,
+        forecast: outlook,
         suggestedPackages: rate ? suggestedPackages(rate, p.packageAmount) : p.packageAmount ? 1 : null,
         ...use,
         costEstimated: cost?.estimated ?? false,
         inList: inList.has(p.id),
+        suggested: !dismissed.has(p.id) && worthSuggesting(outlook, rate, stock, today),
       };
     });
     // Soonest to run out first; unknown stock last.
     items.sort((a, b) => (a.forecast?.daysLeft ?? Infinity) - (b.forecast?.daysLeft ?? Infinity) || a.name.localeCompare(b.name, "it"));
     return c.json(items);
+  })
+  /** Turns a suggestion down: for DISMISS_LATER_DAYS ("Non ora") or until bought again ("Non suggerire"). */
+  .post("/:id/dismiss", async (c) => {
+    const productId = parseId(c);
+    const { mode } = await parseBody(c, dismissInput);
+    const d1 = c.env.DB;
+    const product = await d1.prepare("select id from products where id = ?").bind(productId).first();
+    if (!product) throw notFound("Prodotto non trovato");
+    // "Non ora" hides today and the following days: a week means until today + 6.
+    const until = mode === "later" ? addDays(todayRome(), DISMISS_LATER_DAYS - 1) : null;
+    await d1
+      .prepare(
+        `insert into suggestion_dismissals (product_id, until) values (?1, ?2)
+           on conflict (product_id) do update set until = ?2, created_at = cast(unixepoch('subsec') * 1000 as integer)`,
+      )
+      .bind(productId, until)
+      .run();
+    return c.json<Created>({ id: productId }, 201);
   })
   /** Stock correction: "today I have `amount` g/ml left" (0 = finished). */
   .post("/:id/stock", async (c) => {

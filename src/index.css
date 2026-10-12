@@ -506,6 +506,24 @@ label.button:focus-within {
   overflow-wrap: anywhere;
 }
 
+/* "Non ora" / "Non suggerire" on a line of their own, under name, packages and "+ Aggiungi". */
+.suggestion-row {
+  flex-wrap: wrap;
+}
+
+.suggestion-actions {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-bottom: -0.4rem;
+}
+
+.suggestion-actions .link {
+  min-height: var(--tap);
+  white-space: nowrap;
+}
+
 .packages-input {
   width: 4rem;
   flex: none;

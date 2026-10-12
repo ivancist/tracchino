@@ -19,9 +19,10 @@ const item = (over: Partial<PantryItem>): PantryItem => ({
   costPerMonthCents: null,
   costEstimated: false,
   inList: false,
+  suggested: false,
   ...over,
 });
-const stock = (amount: number, estimated = false) => ({ amount, estimated, since: "2026-10-01", corrected: false });
+const stock = (amount: number, estimated = false) => ({ amount, estimated, since: "2026-10-01", corrected: false, markedFinished: false });
 const eur = (s: string) => s.replace(/\u00a0/g, " "); // Intl puts a no-break space before €
 
 describe("leftText", () => {

@@ -1,13 +1,14 @@
 # Stato di avanzamento
 
 Leggere questo file all'inizio di una nuova sessione, insieme a `CLAUDE.md` e `PLAN.md`.
-Ultimo aggiornamento: 2026-10-12 (margine dell'icona)
+Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 ## Riprendere da qui
 
 - **Produzione = `main` = `7ac49d9`** (versione Worker `3542fc24`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0009` (ultime: `0008_piece_weight`, `0009_receipt_split`). Backup pre-migrazione in `backups/` (gitignored).
-- **Prossimo passo, chiesto dall'utente: rivedere la UI della sezione Diario** (`src/pages/DiaryPage.tsx`, `src/components/DiaryEntryForm.tsx`, `RepeatMealForm.tsx`). Chiedere all'utente cosa vuole cambiare prima di progettare.
+- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) sul branch `suggestions`; poi i passi 2–5.
+- Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
   - diario: totali per pasto (kcal, costo, macro) e "↻ Ripeti" pasto precedente con modifiche (marca, quantità, togliere voci);
@@ -370,6 +371,15 @@ Richiesta dell'utente: alcuni scontrini si dividono tra N persone, con prodotti 
 - `public/manifest.webmanifest` (standalone, `start_url` `/`, colori del tema). In `index.html` il manifest ha `crossorigin="use-credentials"`: tutto il sito è dietro Access e senza il cookie la richiesta del manifest verrebbe reindirizzata al login.
 - e2e `e2e/icon.spec.ts`: file serviti come PNG/JSON e non come pagina della SPA (mutazione: favicon mancante → rilevata). 505 Vitest, 60 e2e.
 - Da verificare sull'iPhone: l'icona nella schermata Home ("Aggiungi a Home").
+
+## Fase 8, passo 1: suggerimenti (branch `suggestions`, 2026-10-12)
+
+Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dati di produzione (sola lettura, con l'ok dell'utente): 10 prodotti segnati "finito" a mano e molti finiti comprati una volta sola erano suggeriti per sempre.
+- `shared/pantry.ts`: `worthSuggesting` (finito → solo se mangiato in ≥ 3 giorni degli ultimi 30 e l'ultima volta negli ultimi 14, oppure `markedFinished`), `Stock.markedFinished`, `Rate.lastEaten`. `PantryItem.suggested`.
+- Migrazione `0010_suggestion_dismissals` (solo una tabella nuova): `POST /api/pantry/:id/dismiss` `{ mode: "later" | "never" }`; uno scontrino nuovo che compra il prodotto cancella la riga; l'unione di prodotti la sposta.
+- UI: "Non ora" / "Non suggerire" su una riga propria; ordine entro 2 giorni → Finiti → entro una settimana; primi 5 e "Mostra tutti (N)".
+- Test: 515 Vitest (regola dei 3 giorni / 14 giorni ai confini, segnato finito, Non ora 7 giorni, Non suggerire, riacquisto, 400/404, unione, cascade), 60 e2e ×2 (Kefir "Non ora"). Mutazioni (regola della frequenza tolta, riacquisto che non annulla) rilevate.
+- Ambiente: un primo giro di e2e aveva timeout casuali nel barcode; dopo il riavvio del dev server 60/60 due volte (Worker vecchio, come in "Note operative"). Il D1 locale ha circa 4.800 prodotti degli e2e.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").

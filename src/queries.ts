@@ -28,6 +28,7 @@ import type {
   ChainInput,
   DiaryBatchInput,
   DiaryEntryInput,
+  DismissInput,
   GroupInput,
   PortionInput,
   ProductInput,
@@ -256,3 +257,5 @@ export const useUpdateShoppingItem = () =>
 export const useDeleteShoppingItem = () => useWrite((id: number) => api.del(`/api/shopping-list/${id}`), shopping);
 export const useCorrectStock = () =>
   useWrite(({ productId, amount }: { productId: number; amount: number }) => api.post<Created>(`/api/pantry/${productId}/stock`, { amount }), shopping);
+export const useDismissSuggestion = () =>
+  useWrite(({ productId, mode }: { productId: number } & DismissInput) => api.post<Created>(`/api/pantry/${productId}/dismiss`, { mode }), shopping);
