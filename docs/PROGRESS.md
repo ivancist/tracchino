@@ -5,7 +5,7 @@ Ultimo aggiornamento: 2026-10-12 (margine dell'icona)
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `caa87c9`** (versione Worker `e83b5ce6`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- **Produzione = `main` = `7ac49d9`** (versione Worker `3542fc24`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0009` (ultime: `0008_piece_weight`, `0009_receipt_split`). Backup pre-migrazione in `backups/` (gitignored).
 - **Prossimo passo, chiesto dall'utente: rivedere la UI della sezione Diario** (`src/pages/DiaryPage.tsx`, `src/components/DiaryEntryForm.tsx`, `RepeatMealForm.tsx`). Chiedere all'utente cosa vuole cambiare prima di progettare.
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
