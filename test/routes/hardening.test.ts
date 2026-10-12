@@ -49,10 +49,11 @@ describe("CSRF guard (state-changing requests)", () => {
 });
 
 describe("nutrition source on edit", () => {
+  // The product takes its values from its food: the import is recorded there.
   const set = (id: number) =>
-    env.DB.prepare("update products set kcal_100 = 89, protein_100 = 1.1, nutrition_source = 'off' where id = ?").bind(id).run();
+    env.DB.prepare("update foods set kcal_100 = 89, protein_100 = 1.1, nutrition_source = 'off' where id = (select food_id from products where id = ?)").bind(id).run();
   const source = async (id: number) =>
-    (await env.DB.prepare("select nutrition_source as s from products where id = ?").bind(id).first<{ s: string | null }>())!.s;
+    (await env.DB.prepare("select nutrition_source as s from product_facts where id = ?").bind(id).first<{ s: string | null }>())!.s;
 
   it("keeps 'off' when values are unchanged, becomes 'manual' when edited, null when cleared", async () => {
     const id = await api.product({ name: "Banane" });

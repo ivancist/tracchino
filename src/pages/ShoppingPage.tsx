@@ -142,7 +142,7 @@ export function ShoppingPage() {
           {list.data?.map((item) => <ListRow key={item.id} item={item} />)}
         </ul>
         {products.data && <AddItem products={products.data} />}
-        <p className="muted small">Salvando uno scontrino, i prodotti comprati (anche di un'altra marca dello stesso gruppo) escono dalla lista.</p>
+        <p className="muted small">Salvando uno scontrino, i prodotti comprati (anche di un'altra marca dello stesso alimento) escono dalla lista.</p>
       </section>
 
       <section aria-labelledby="suggested">

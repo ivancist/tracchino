@@ -222,9 +222,9 @@ test("diario: ripeti un pasto precedente cambiando marca e quantità; totali del
     expect(res.status(), `${path}: ${await res.text()}`).toBe(201);
     return ((await res.json()) as { id: number }).id;
   };
-  const groupId = await post("/api/groups", { name: `Yogurt ${tag}` });
-  const yogurtA = await post("/api/products", { name: `Yogurt ${tag}`, brand: "Marca A", unit: "g", groupId, packageAmount: 125, kcal100: 60, protein100: 4 });
-  await post("/api/products", { name: `Yogurt ${tag}`, brand: "Marca B", unit: "g", groupId, packageAmount: 125, kcal100: 70, protein100: 4, fat100: 3 });
+  const food = { foodName: `Yogurt ${tag}`, ownValues: true }; // two brands of one food, each with its label
+  const yogurtA = await post("/api/products", { name: `Yogurt ${tag}`, brand: "Marca A", unit: "g", ...food, packageAmount: 125, kcal100: 60, protein100: 4 });
+  await post("/api/products", { name: `Yogurt ${tag}`, brand: "Marca B", unit: "g", ...food, packageAmount: 125, kcal100: 70, protein100: 4, fat100: 3 });
   const yogurtB = ((await (await request.get("/api/products")).json()) as { id: number; name: string; brand: string }[]).find(
     (p) => p.name === `Yogurt ${tag}` && p.brand === "Marca B",
   )!.id;

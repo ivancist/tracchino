@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Chain, Product, ProductGroup, Store } from "../../shared/api";
+import type { Chain, Product, Store } from "../../shared/api";
 import { createTestApi } from "../helpers/api";
 import { resetDb } from "../helpers/db";
 
@@ -85,18 +85,6 @@ describe("stores", () => {
       { productId: a, priceFullCents: 120, discountCents: 10, packages: 2, pieces: 6, amount: null, date: "2026-09-15" },
       { productId: b, priceFullCents: 300, discountCents: 0, packages: null, pieces: null, amount: 750, date: "2026-09-15" },
     ]);
-  });
-});
-
-describe("product groups", () => {
-  it("counts products and unlinks them when deleted", async () => {
-    const groupId = (await api.post<{ id: number }>("/api/groups", { name: "Banane" })).body.id;
-    const productId = await api.product({ name: "Banane Chiquita", groupId });
-    expect((await api.get<ProductGroup[]>("/api/groups")).body).toEqual([{ id: groupId, name: "Banane", productCount: 1 }]);
-    expect((await api.get<Product>(`/api/products/${productId}`)).body.groupName).toBe("Banane");
-
-    expect((await api.del(`/api/groups/${groupId}`)).status).toBe(204);
-    expect((await api.get<Product>(`/api/products/${productId}`)).body).toMatchObject({ groupId: null, groupName: null });
   });
 });
 

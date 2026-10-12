@@ -91,7 +91,7 @@ test("unione di prodotti con unità diverse: bloccata", async ({ page, request }
   const { milk } = await seed(request, tag);
   await page.goto(`/prodotti/${milk}`);
   await page.getByRole("combobox", { name: "Unisci a" }).fill(`Pane ${tag}`);
-  await page.getByRole("option", { name: `Pane ${tag}` }).click();
+  await page.getByRole("listbox").getByRole("option", { name: `Pane ${tag}` }).click();
   await expect(page.getByText("Unità diverse")).toBeVisible();
   await expect(page.getByRole("button", { name: /Unisci a/ })).toBeDisabled();
   // No "+ Crea" in the merge picker

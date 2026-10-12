@@ -15,10 +15,9 @@ beforeEach(async () => {
   await resetDb();
   api = await createTestApi();
   storeId = await api.store();
-  const group = (await api.post<{ id: number }>("/api/groups", { name: "Yogurt" })).body.id;
   tuna = await api.product({ name: "Tonno", unit: "g", packageAmount: 112 });
-  yogurtA = await api.product({ name: "Yogurt greco", brand: "A", unit: "g", packageAmount: 1000, groupId: group });
-  yogurtB = await api.product({ name: "Yogurt greco", brand: "B", unit: "g", packageAmount: 500, groupId: group });
+  yogurtA = await api.product({ name: "Yogurt greco", brand: "A", unit: "g", packageAmount: 1000, foodName: "Yogurt" });
+  yogurtB = await api.product({ name: "Yogurt greco", brand: "B", unit: "g", packageAmount: 500, foodName: "Yogurt" });
 });
 
 const list = async () => (await api.get<ShoppingListItem[]>("/api/shopping-list")).body.map((i) => [i.name, i.brand, i.packages]);

@@ -138,7 +138,7 @@ test("scansione: revisione con stati, conferma obbligatoria, nuovo negozio e pro
   // New product: created from the suggested name.
   await page.getByRole("button", { name: `Crea «Uova ${tag}»` }).click();
   const productDialog = page.getByRole("dialog", { name: "Nuovo prodotto" });
-  await expect(productDialog.getByLabel("Nome")).toHaveValue(`Uova ${tag}`);
+  await expect(productDialog.getByLabel("Nome", { exact: true })).toHaveValue(`Uova ${tag}`);
   await productDialog.getByRole("button", { name: /Salva/ }).click();
   await expect(productDialog).toBeHidden();
   await expect(statuses.nth(3)).toHaveText("Confermato");

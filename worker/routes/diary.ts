@@ -51,7 +51,7 @@ const ENTRY_SELECT = `
          p.sugars_100 as sugars100, p.saturated_fat_100 as saturatedFat100, p.fiber_100 as fiber100,
          p.salt_100 as salt100
     from diary_entries e
-    join products p on p.id = e.product_id
+    join product_facts p on p.id = e.product_id
     left join portions po on po.id = e.portion_id`;
 
 const MEAL_ORDER = "case e.meal when 'colazione' then 0 when 'pranzo' then 1 when 'cena' then 2 else 3 end";
@@ -137,7 +137,7 @@ export const diaryRoutes = new Hono<AppEnv>()
     // A year back is plenty to find the usual meals; rows capped so a long history stays cheap.
     const { results } = await c.env.DB.prepare(
       `select e.date, e.product_id as productId, p.name as productName, p.brand as productBrand, p.unit,
-              p.group_id as groupId, e.amount, e.portion_id as portionId, po.name as portionName, e.portion_qty as portionQty,
+              p.food_id as foodId, e.amount, e.portion_id as portionId, po.name as portionName, e.portion_qty as portionQty,
               po.amount as portionAmount
          from diary_entries e
          join products p on p.id = e.product_id

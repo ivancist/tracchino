@@ -31,23 +31,23 @@ const LIST_SELECT = `
     from shopping_list_items s left join products p on p.id = s.product_id`;
 
 /**
- * Statements that take a new receipt's lines off the shopping list (same product, else same group). The list is read
+ * Statements that take a new receipt's lines off the shopping list (same product, else same food). The list is read
  * just before the receipt's batch and the resulting writes run inside it (single user: no concurrent edits to lose).
  */
 export async function shoppingListStatements(d1: D1Database, items: { productId: number; packages: number | null }[]) {
   if (items.length === 0) return [];
-  const [list, groups] = await d1.batch<unknown>([
+  const [list, foods] = await d1.batch<unknown>([
     d1.prepare(
-      `select s.id, s.product_id as productId, p.group_id as groupId, s.packages
+      `select s.id, s.product_id as productId, p.food_id as foodId, s.packages
          from shopping_list_items s left join products p on p.id = s.product_id
         order by s.id`,
     ),
     d1
-      .prepare("select id, group_id as groupId from products where id in (select value from json_each(?))")
+      .prepare("select id, food_id as foodId from products where id in (select value from json_each(?))")
       .bind(JSON.stringify(items.map((i) => i.productId))),
   ]);
-  const groupOf = new Map((groups!.results as { id: number; groupId: number | null }[]).map((g) => [g.id, g.groupId]));
-  const bought: BoughtLine[] = items.map((i) => ({ productId: i.productId, groupId: groupOf.get(i.productId) ?? null, packages: i.packages }));
+  const foodOf = new Map((foods!.results as { id: number; foodId: number | null }[]).map((f) => [f.id, f.foodId]));
+  const bought: BoughtLine[] = items.map((i) => ({ productId: i.productId, foodId: foodOf.get(i.productId) ?? null, packages: i.packages }));
   const { deleted, updated } = applyPurchases(list!.results as ListEntry[], bought);
   return [
     ...deleted.map((id) => d1.prepare("delete from shopping_list_items where id = ?").bind(id)),
@@ -118,7 +118,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const d1 = c.env.DB;
     const [products, diary, logged, purchases, adjustments, list, dismissals] = await d1.batch<unknown>([
       d1
-        .prepare(`select id, name, brand, unit, package_amount as packageAmount, avg_piece_amount as avgPieceAmount from products where id in ${SCOPE}`)
+        .prepare(`select id, name, brand, unit, package_amount as packageAmount, avg_piece_amount as avgPieceAmount from product_facts where id in ${SCOPE}`)
         .bind(from, today),
       // Every entry of those products: stock counts consumption since the first purchase or correction, which may be older.
       d1

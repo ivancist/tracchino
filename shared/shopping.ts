@@ -1,11 +1,11 @@
 // Shopping list (phase 7): what a saved receipt takes off the list.
 
-export type ListEntry = { id: number; productId: number | null; groupId: number | null; packages: number | null };
-export type BoughtLine = { productId: number; groupId: number | null; packages: number | null };
+export type ListEntry = { id: number; productId: number | null; foodId: number | null; packages: number | null };
+export type BoughtLine = { productId: number; foodId: number | null; packages: number | null };
 
 /**
  * Items a new receipt satisfies. Each bought product takes packages off the list items of the same product first, then
- * off items of another product in the same group (another brand of yogurt); what is left over moves on to the next item.
+ * off items of another product of the same food (another brand of yogurt); what is left over moves on to the next item.
  * An item without a package count goes with any purchase. Free-text items are never touched.
  * Returns the items to delete and the new package counts of the ones partly bought.
  */
@@ -22,7 +22,7 @@ export function applyPurchases(list: readonly ListEntry[], bought: readonly Boug
   for (const b of perProduct.values()) {
     const candidates = [
       ...list.filter((i) => i.productId === b.productId),
-      ...list.filter((i) => i.productId != null && i.productId !== b.productId && b.groupId != null && i.groupId === b.groupId),
+      ...list.filter((i) => i.productId != null && i.productId !== b.productId && b.foodId != null && i.foodId === b.foodId),
     ];
     let left = b.packages;
     for (const item of candidates) {

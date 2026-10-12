@@ -39,8 +39,6 @@ export const storeInput = z.object({
 });
 export type StoreInput = z.input<typeof storeInput>;
 
-export const groupInput = z.object({ name: requiredText(80) });
-export type GroupInput = z.input<typeof groupInput>;
 
 const per100 = (max: number) => z.number().min(0).max(max).nullish().transform((v) => v ?? null);
 
@@ -60,7 +58,15 @@ export const barcode = z
 export const productInput = z.object({
   name: requiredText(120),
   brand: optionalText(80),
-  groupId: optionalPositiveInt,
+  /**
+   * The food it is a variant of; none → the food named `foodName` (or, for a new product, the product's name), created if
+   * missing. An existing product with neither keeps its food.
+   */
+  foodId: optionalPositiveInt,
+  /** The food's name: of the new food, or a rename of `foodId`'s (absent: unchanged). */
+  foodName: optionalText(80),
+  /** The values below (nutrition, piece weight) are this variant's own; otherwise they are written to the food, for all its variants. */
+  ownValues: z.boolean().default(false),
   barcode,
   unit: z.enum(PRODUCT_UNITS),
   packageAmount: optionalPositiveInt,

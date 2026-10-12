@@ -7,7 +7,7 @@ Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 - **Produzione = `main` = `9cb4fe7`** (versione Worker `8391e58b`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0010` (ultime: `0009_receipt_split`, `0010_suggestion_dismissals`). Backup pre-migrazione in `backups/` (gitignored).
-- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; prossimo: passo 2 (schema degli alimenti e migrazione).
+- **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (schema degli alimenti, migrazione `0011_foods`) pronto sul branch `foods-schema`, **migrazione in produzione da confermare con l'utente**; poi i passi 3–5.
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
 - Tutte le fasi 0–7 del piano sono online. Aggiunte successive, richieste dall'utente e online:
   - valori nutrizionali: grassi saturi, fibre e sale (form, OFF, diario, analisi);
@@ -381,6 +381,19 @@ Segnalazione dell'utente: tantissimi suggeriti, senza poterli rifiutare. Dai dat
 - Test: 515 Vitest (regola dei 3 giorni / 14 giorni ai confini, segnato finito, Non ora 7 giorni, Non suggerire, riacquisto, 400/404, unione, cascade), 60 e2e ×2 (Kefir "Non ora"). Mutazioni (regola della frequenza tolta, riacquisto che non annulla) rilevate.
 - In produzione dal 2026-10-12, con l'ok dell'utente: backup `backups/d1-2026-10-12-pre-0010.sql`, migrazione applicata (tabella vuota, conteggi invariati), fast-forward di `main` a `9cb4fe7`, deploy (versione `8391e58b`), smoke test (`/`, `/spesa`, `/api/me`, `/api/pantry`, POST dismiss) → 302.
 - Ambiente: un primo giro di e2e aveva timeout casuali nel barcode; dopo il riavvio del dev server 60/60 due volte (Worker vecchio, come in "Note operative"). Il D1 locale ha circa 4.800 prodotti degli e2e.
+
+## Fase 8, passo 2: alimenti e varianti (branch `foods-schema`, 2026-10-12)
+
+- Migrazione `0011_foods` (scritta a mano, solo rename e colonne aggiunte; `products` non viene ricostruita): `product_groups` → `foods`, `group_id` → `food_id`, valori e peso a pezzo su `foods`, `products.own_values`, vista `product_facts` (valori effettivi). Ogni prodotto ha un alimento.
+  - Provata su una copia dei dati di produzione (backup `d1-2026-10-12-pre-0010.sql`: migrazioni 0000–0009, dati, poi 0010–0011): 78 prodotti in 77 alimenti, Banane con 2 varianti (Chiquita con valori propri: 150 g a pezzo), conteggi invariati; **valori effettivi identici a prima per tutti i 78 prodotti** (confronto colonna per colonna).
+  - drizzle-kit `--custom` copia lo snapshot precedente: lo snapshot della 0011 è stato rigenerato dallo schema in una cartella temporanea; `db:generate` non trova differenze.
+- API: `/api/groups` → `/api/foods` (solo GET); `productInput` con `foodId`, `foodName`, `ownValues`; `Product` con `foodId`, `foodName`, `variantCount`, `ownValues`; `/api/stats/groups/:id` → `/api/stats/foods/:id`. Letture di valori e peso a pezzo da `product_facts` (diario, analisi, statistiche, scontrino, scorte).
+  - Scrittura del prodotto in un solo batch con la creazione dell'alimento e la pulizia degli alimenti vuoti: gli e2e in parallelo avevano mostrato un 409 (alimento eliminato da un'altra richiesta tra lettura e scrittura).
+  - Un prodotto esistente modificato senza `foodId` né `foodName` resta nel suo alimento.
+- UI: form del prodotto (Alimento, Nome dell'alimento, Valori propri), confronto prezzi "Tutto l'alimento", sezione Gruppi tolta, "Ripeti" propone prima le varianti dello stesso alimento.
+- Test: 519 Vitest (nuovo `test/routes/foods.test.ts`, 8 test), 62 e2e ×2 (nuovo `e2e/foods.spec.ts`). Mutazioni (valori scritti sempre sul prodotto; variante nuova che azzera i valori dell'alimento) rilevate.
+- Ambiente: il D1 locale aveva circa 4.800 prodotti lasciati dagli e2e (2,3 MB per `/api/products`) e i test del barcode andavano in timeout; copiato nello scratchpad e azzerato, la suite scende da circa 48 s a 27 s.
+- Instabilità già presente, non corretta: `receipt-edit.spec.ts` "il prezzo si precompila" fallisce circa 4 volte su 20 da solo, perché si sceglie il prodotto prima che arrivino gli ultimi prezzi del negozio (nella UI vera: niente precompilazione se si è più veloci della rete).
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").

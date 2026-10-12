@@ -10,15 +10,15 @@ let lidl: number;
 let banChiquita: number;
 let banLidl: number;
 let pasta: number;
-let groupId: number;
+let foodId: number;
 
 beforeEach(async () => {
   await resetDb();
   esselunga = await api.store({ chainId: await api.chain("Esselunga"), name: "Centro" });
   lidl = await api.store({ chainId: await api.chain("Lidl"), name: "Viale" });
-  groupId = (await api.post<{ id: number }>("/api/groups", { name: "Banane" })).body.id;
-  banChiquita = await api.product({ name: "Banane Chiquita", unit: "g", avgPieceAmount: 120, groupId });
-  banLidl = await api.product({ name: "Banane Lidl", unit: "g", groupId });
+  banChiquita = await api.product({ name: "Banane Chiquita", unit: "g", avgPieceAmount: 120, foodName: "Banane" });
+  banLidl = await api.product({ name: "Banane Lidl", unit: "g", foodName: "Banane" });
+  foodId = (await api.get<{ foodId: number }>(`/api/products/${banLidl}`)).body.foodId;
   pasta = await api.product({ name: "Spaghetti", unit: "g", packageAmount: 500 });
 
   // Hand-computed fixture
@@ -72,7 +72,7 @@ describe("GET /api/stats/spending", () => {
   });
 
   it("requires authentication", async () => {
-    for (const path of ["/api/stats/spending", "/api/stats/top-products", `/api/stats/products/${pasta}`, `/api/stats/groups/${groupId}`]) {
+    for (const path of ["/api/stats/spending", "/api/stats/top-products", `/api/stats/products/${pasta}`, `/api/stats/foods/${foodId}`]) {
       expect((await api.call("GET", path, undefined, { auth: false })).status).toBe(401);
     }
   });
@@ -101,7 +101,7 @@ describe("GET /api/stats/top-products", () => {
   });
 });
 
-describe("GET /api/stats/products/:id and /groups/:id", () => {
+describe("GET /api/stats/products/:id and /foods/:id", () => {
   it("compares stores for a product using raw quantities (estimated flagged)", async () => {
     const s = (await api.get<PriceStats>(`/api/stats/products/${banChiquita}`)).body;
     expect([s.metric, s.volume, s.truncated]).toEqual(["kilo", false, false]);
@@ -117,7 +117,7 @@ describe("GET /api/stats/products/:id and /groups/:id", () => {
   });
 
   it("compares stores across a group's products, cheapest first", async () => {
-    const s = (await api.get<PriceStats>(`/api/stats/groups/${groupId}`)).body;
+    const s = (await api.get<PriceStats>(`/api/stats/foods/${foodId}`)).body;
     expect(s.byStore.map((b) => [b.chainName, b.perKilo?.cents])).toEqual([
       ["Lidl", 184], // 129 / 700 g
       ["Esselunga", 227],
@@ -127,6 +127,6 @@ describe("GET /api/stats/products/:id and /groups/:id", () => {
 
   it("returns 404 for unknown product or group", async () => {
     expect((await api.get("/api/stats/products/999")).status).toBe(404);
-    expect((await api.get("/api/stats/groups/999")).status).toBe(404);
+    expect((await api.get("/api/stats/foods/999")).status).toBe(404);
   });
 });

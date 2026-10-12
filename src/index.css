@@ -397,10 +397,6 @@ label.button:focus-within {
   margin-bottom: 1.25rem;
 }
 
-.groups {
-  margin-top: 2rem;
-}
-
 /* A <button> styled as a list row */
 .list-item.plain {
   width: 100%;

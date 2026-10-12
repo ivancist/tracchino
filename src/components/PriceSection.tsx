@@ -27,9 +27,9 @@ function lineUnitPrice(p: PurchaseRow, metric: Metric, volume: boolean) {
 }
 
 export function PriceSection({ product }: { product: Product }) {
-  const [scope, setScope] = useState<"product" | "group">("product");
-  const isGroup = scope === "group" && product.groupId != null;
-  const stats = usePriceStats(isGroup ? "groups" : "products", isGroup ? product.groupId : product.id);
+  const [scope, setScope] = useState<"product" | "food">("product");
+  const isFood = scope === "food" && product.variantCount > 1;
+  const stats = usePriceStats(isFood ? "foods" : "products", isFood ? product.foodId : product.id);
   const data = stats.data;
   const metric: Metric = data?.metric ?? "kilo";
   const suffix = metric === "piece" ? "/pz" : perKiloSuffix(data?.volume ? "ml" : "g");
@@ -60,13 +60,13 @@ export function PriceSection({ product }: { product: Product }) {
   return (
     <section className="card" data-testid="price-section">
       <h2>Prezzi e negozi</h2>
-      {product.groupId != null && (
+      {product.variantCount > 1 && (
         <div className="chips wrap" role="group" aria-label="Confronta">
-          <button type="button" className="chip" aria-pressed={!isGroup} onClick={() => setScope("product")}>
+          <button type="button" className="chip" aria-pressed={!isFood} onClick={() => setScope("product")}>
             Questo prodotto
           </button>
-          <button type="button" className="chip" aria-pressed={isGroup} onClick={() => setScope("group")}>
-            Tutto il gruppo «{product.groupName}»
+          <button type="button" className="chip" aria-pressed={isFood} onClick={() => setScope("food")}>
+            Tutto l'alimento «{product.foodName}»
           </button>
         </div>
       )}
@@ -131,7 +131,7 @@ export function PriceSection({ product }: { product: Product }) {
                       <tr key={`${p.receiptId}-${p.productId}-${p.pricePaidCents}-${p.date}`}>
                         <td>
                           {formatShortDate(p.date)} · {p.chainName}
-                          {isGroup && <div className="muted small">{p.productName}</div>}
+                          {isFood && <div className="muted small">{p.productName}</div>}
                           {qty && <div className="muted small">{qty}</div>}
                         </td>
                         <td className="num">

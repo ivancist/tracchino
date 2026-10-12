@@ -131,10 +131,10 @@ export function RepeatMealForm({ date, meal, onDone }: { date: string; meal: Mea
           <ul className="lines">
             {lines.map((l, index) => {
               const product = productById.get(l.productId);
-              const groupId = productById.get(l.original.productId)?.groupId ?? l.original.groupId;
-              // Same group first (other brands of the same thing), then what's bought most.
+              const foodId = productById.get(l.original.productId)?.foodId ?? l.original.foodId;
+              // Same food first (other brands of the same thing), then what's bought most.
               const maxBought = Math.max(1, ...(products.data ?? []).map((p) => p.purchaseCount));
-              const boost = (p: Product) => (groupId != null && p.groupId === groupId ? 1 : 0.3 * (p.purchaseCount / maxBought));
+              const boost = (p: Product) => (foodId != null && p.foodId === foodId ? 1 : 0.3 * (p.purchaseCount / maxBought));
               return (
                 <li key={l.key} className={l.include ? "line" : "line excluded"} data-testid="repeat-line">
                   <label className="check">

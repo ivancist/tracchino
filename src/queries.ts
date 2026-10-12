@@ -18,7 +18,7 @@ import type {
   SpendingStats,
   TopProduct,
   Product,
-  ProductGroup,
+  Food,
   ReceiptDetail,
   ReceiptSummary,
   Store,
@@ -29,7 +29,6 @@ import type {
   DiaryBatchInput,
   DiaryEntryInput,
   DismissInput,
-  GroupInput,
   PortionInput,
   ProductInput,
   ReceiptInput,
@@ -42,7 +41,7 @@ export const keys = {
   me: ["me"] as const,
   chains: ["chains"] as const,
   stores: ["stores"] as const,
-  groups: ["groups"] as const,
+  foods: ["foods"] as const,
   products: ["products"] as const,
   product: (id: number) => ["products", id] as const,
   receipts: ["receipts"] as const,
@@ -53,7 +52,7 @@ export const keys = {
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.get<MeResponse>("/api/me") });
 export const useChains = () => useQuery({ queryKey: keys.chains, queryFn: () => api.get<Chain[]>("/api/chains") });
 export const useStores = () => useQuery({ queryKey: keys.stores, queryFn: () => api.get<Store[]>("/api/stores") });
-export const useGroups = () => useQuery({ queryKey: keys.groups, queryFn: () => api.get<ProductGroup[]>("/api/groups") });
+export const useFoods = () => useQuery({ queryKey: keys.foods, queryFn: () => api.get<Food[]>("/api/foods") });
 export const useProducts = () => useQuery({ queryKey: keys.products, queryFn: () => api.get<Product[]>("/api/products") });
 const RECEIPT_PAGE = 50;
 
@@ -98,7 +97,7 @@ function useWrite<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>, invalid
 
 // Stats and the diary (nutrition, costs from receipts) depend on everything: every write refreshes them too.
 // A new receipt also takes what was bought off the shopping list.
-const catalog = [keys.chains, keys.stores, keys.groups, keys.products, keys.receipts, ["stats"], ["diary"], ["shopping"]] as const;
+const catalog = [keys.chains, keys.stores, keys.foods, keys.products, keys.receipts, ["stats"], ["diary"], ["shopping"]] as const;
 
 export const useSaveChain = () =>
   useWrite(({ id, ...input }: ChainInput & { id?: number }) =>
@@ -110,10 +109,6 @@ export const useSaveStore = () =>
     id ? api.patch<Created>(`/api/stores/${id}`, input) : api.post<Created>("/api/stores", input), catalog);
 export const useDeleteStore = () => useWrite((id: number) => api.del(`/api/stores/${id}`), catalog);
 
-export const useDeleteGroup = () => useWrite((id: number) => api.del(`/api/groups/${id}`), catalog);
-export const useSaveGroup = () =>
-  useWrite(({ id, ...input }: GroupInput & { id?: number }) =>
-    id ? api.patch<Created>(`/api/groups/${id}`, input) : api.post<Created>("/api/groups", input), catalog);
 
 export const useSaveProduct = () =>
   useWrite(({ id, ...input }: ProductInput & { id?: number }) =>
@@ -148,7 +143,7 @@ export const useTopProducts = (from?: string, to?: string, enabled = true) =>
     queryFn: () => api.get<TopProduct[]>(`/api/stats/top-products?limit=10&${period(from, to)}`),
   });
 
-export const usePriceStats = (kind: "products" | "groups", id: number | null) =>
+export const usePriceStats = (kind: "products" | "foods", id: number | null) =>
   useQuery({
     queryKey: ["stats", kind, id],
     queryFn: () => api.get<PriceStats>(`/api/stats/${kind}/${id}`),

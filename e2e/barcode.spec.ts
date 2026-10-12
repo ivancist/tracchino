@@ -145,7 +145,7 @@ test("barcode nuovo → prodotto precompilato da Open Food Facts, salvato con fo
   expect(calls).toEqual([code]);
   await expect(page.getByTestId("off-prefilled")).toBeVisible();
   await expect(page.getByLabel("Codice a barre", { exact: true })).toHaveValue(code);
-  await expect(page.getByLabel("Nome")).toHaveValue(name);
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue(name);
   await expect(page.getByLabel("Marca")).toHaveValue("Ferrero");
   await expect(page.getByLabel("Confezione")).toHaveValue("400");
   await expect(page.getByLabel("kcal")).toHaveValue("539");
@@ -178,7 +178,7 @@ test("prodotto assente da OFF: valori a mano, avviso di plausibilità, fonte man
   await expect(page.getByLabel("Codice a barre", { exact: true })).toHaveValue(code);
 
   const name = `Taralli ${info.project.name} ${code}`;
-  await page.getByLabel("Nome").fill(name);
+  await page.getByLabel("Nome", { exact: true }).fill(name);
   await page.getByText("Valori nutrizionali").click();
   await page.getByLabel("Proteine (g)").fill("10");
   await page.getByLabel("Grassi (g)").fill("20");

@@ -6,6 +6,7 @@ import {
   integer,
   real,
   sqliteTable,
+  sqliteView,
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
@@ -47,10 +48,25 @@ export const stores = sqliteTable(
   ],
 );
 
-export const productGroups = sqliteTable("product_groups", {
+/**
+ * A food ("Yogurt greco", "Banane"): its products are variants (brand, package). Nutrition and the average piece weight
+ * are the food's, unless a variant has its own (`products.own_values`). Formerly `product_groups` (migration 0011).
+ */
+export const foods = sqliteTable("foods", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
   createdAt: createdAt(),
+  // Added by migration 0011 as plain nullable columns: validation is in Zod.
+  avgPieceAmount: integer("avg_piece_amount"),
+  kcal100: real("kcal_100"),
+  protein100: real("protein_100"),
+  fat100: real("fat_100"),
+  carbs100: real("carbs_100"),
+  sugars100: real("sugars_100"),
+  saturatedFat100: real("saturated_fat_100"),
+  fiber100: real("fiber_100"),
+  salt100: real("salt_100"),
+  nutritionSource: text("nutrition_source", { enum: ["off", "manual"] }),
 });
 
 export const NUTRITION_SOURCES = ["off", "manual"] as const;
@@ -59,12 +75,14 @@ export const products = sqliteTable(
   "products",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    groupId: integer("group_id").references(() => productGroups.id, { onDelete: "set null" }),
+    /** Never null in practice (every product is a variant of a food): nullable only because SQLite can't alter it. */
+    foodId: integer("food_id").references(() => foods.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     brand: text("brand"),
     barcode: text("barcode").unique(),
     unit: text("unit", { enum: PRODUCT_UNITS }).notNull(),
     packageAmount: integer("package_amount"),
+    /** This and the nutrition columns below are the variant's own values: read only when `own_values` (else the food's). */
     avgPieceAmount: integer("avg_piece_amount"),
     kcal100: real("kcal_100"),
     protein100: real("protein_100"),
@@ -77,14 +95,51 @@ export const products = sqliteTable(
     salt100: real("salt_100"),
     nutritionSource: text("nutrition_source", { enum: NUTRITION_SOURCES }),
     createdAt: createdAt(),
+    ownValues: integer("own_values", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [
-    index("products_group_idx").on(t.groupId),
+    index("products_food_idx").on(t.foodId),
     check("products_unit_chk", sql`${t.unit} in ('g', 'ml', 'pz')`),
     check("products_package_amount_chk", sql`${t.packageAmount} is null or ${t.packageAmount} > 0`),
     check("products_avg_piece_chk", sql`${t.avgPieceAmount} is null or ${t.avgPieceAmount} > 0`),
     check("products_nutrition_source_chk", sql`${t.nutritionSource} is null or ${t.nutritionSource} in ('off', 'manual')`),
   ],
+);
+
+/** Each product with its effective values: its own (`own_values`) or its food's. Every read of nutrition or piece weight goes through it. */
+export const productFacts = sqliteView("product_facts", {
+  id: integer("id").notNull(),
+  foodId: integer("food_id"),
+  name: text("name").notNull(),
+  brand: text("brand"),
+  barcode: text("barcode"),
+  unit: text("unit", { enum: PRODUCT_UNITS }).notNull(),
+  packageAmount: integer("package_amount"),
+  ownValues: integer("own_values", { mode: "boolean" }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  avgPieceAmount: integer("avg_piece_amount"),
+  kcal100: real("kcal_100"),
+  protein100: real("protein_100"),
+  fat100: real("fat_100"),
+  carbs100: real("carbs_100"),
+  sugars100: real("sugars_100"),
+  saturatedFat100: real("saturated_fat_100"),
+  fiber100: real("fiber_100"),
+  salt100: real("salt_100"),
+  nutritionSource: text("nutrition_source", { enum: ["off", "manual"] }),
+}).as(
+  sql`select p.id, p.food_id, p.name, p.brand, p.barcode, p.unit, p.package_amount, p.own_values, p.created_at,
+             case when p.own_values then p.avg_piece_amount else f.avg_piece_amount end as avg_piece_amount,
+             case when p.own_values then p.kcal_100 else f.kcal_100 end as kcal_100,
+             case when p.own_values then p.protein_100 else f.protein_100 end as protein_100,
+             case when p.own_values then p.fat_100 else f.fat_100 end as fat_100,
+             case when p.own_values then p.carbs_100 else f.carbs_100 end as carbs_100,
+             case when p.own_values then p.sugars_100 else f.sugars_100 end as sugars_100,
+             case when p.own_values then p.saturated_fat_100 else f.saturated_fat_100 end as saturated_fat_100,
+             case when p.own_values then p.fiber_100 else f.fiber_100 end as fiber_100,
+             case when p.own_values then p.salt_100 else f.salt_100 end as salt_100,
+             case when p.own_values then p.nutrition_source else f.nutrition_source end as nutrition_source
+        from products p left join foods f on f.id = p.food_id`,
 );
 
 export const productAliases = sqliteTable(

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import type { OffLookup, Product } from "../../shared/api";
+import type { Food, OffLookup, Product } from "../../shared/api";
 import { nutritionWarnings } from "../../shared/nutrition";
 import type { OffPrefill } from "../../shared/off";
 import { formatAmount, parseAmount } from "../../shared/quantity";
 import { barcodeCode, productInput } from "../../shared/schemas";
 import { PRODUCT_UNITS, UNIT_LABELS, type ProductUnit } from "../../shared/types";
 import { ApiError, errorMessage } from "../api";
-import { lookupBarcode, useGroups, useProducts, useSaveGroup, useSaveProduct } from "../queries";
+import { lookupBarcode, useFoods, useProducts, useSaveProduct } from "../queries";
 import { BarcodeScanner } from "./BarcodeScanner";
 import { ErrorText, Field } from "./ui";
 
@@ -22,14 +22,14 @@ const NUTRIENTS = [
   ["salt100", "Sale (g)"],
 ] as const;
 
-const NEW_GROUP = "__new__";
-
 type NutritionFields = Record<(typeof NUTRIENTS)[number][0], string>;
 const decimalInput = (v: number | null | undefined) => (v != null ? String(v).replace(".", ",") : "");
 const emptyNutrition = (n: NutritionFields) => NUTRIENTS.every(([k]) => !n[k].trim());
 const nutritionFromPrefill = (p: OffPrefill) =>
   Object.fromEntries(NUTRIENTS.map(([k]) => [k, decimalInput(p.nutrition[k])])) as NutritionFields;
 const hasNutrition = (p: OffPrefill) => NUTRIENTS.some(([k]) => p.nutrition[k] != null);
+const nutritionOf = (v: Pick<Food, (typeof NUTRIENTS)[number][0]>) =>
+  Object.fromEntries(NUTRIENTS.map(([k]) => [k, decimalInput(v[k])])) as NutritionFields;
 
 /** Result of the last barcode lookup, shown under the barcode field. */
 type Lookup =
@@ -61,10 +61,9 @@ type Props = {
 };
 
 export function ProductForm({ product, initialName, start, onSaved, onUseExisting, onCancel }: Props) {
-  const groups = useGroups();
+  const foods = useFoods();
   const products = useProducts();
   const saveProduct = useSaveProduct();
-  const saveGroup = useSaveGroup();
   const [error, setError] = useState<unknown>(null);
   const startPrefill = start?.lookup?.prefill ?? null;
 
@@ -75,11 +74,13 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
     product?.packageAmount ? String(product.packageAmount) : startPrefill?.packageAmount ? String(startPrefill.packageAmount) : "",
   );
   const [avgPieceAmount, setAvgPieceAmount] = useState(product?.avgPieceAmount ? String(product.avgPieceAmount) : "");
-  const [groupId, setGroupId] = useState(product?.groupId ? String(product.groupId) : "");
-  const [newGroup, setNewGroup] = useState("");
+  // Food: "" = a new one, named `foodName` (the product's name when empty).
+  const [foodId, setFoodId] = useState(product ? String(product.foodId) : "");
+  const [foodName, setFoodName] = useState(product?.foodName ?? "");
+  const [ownValues, setOwnValues] = useState(product?.ownValues ?? false);
   const [nutrition, setNutrition] = useState<NutritionFields>(() =>
     product
-      ? (Object.fromEntries(NUTRIENTS.map(([k]) => [k, decimalInput(product[k])])) as NutritionFields)
+      ? nutritionOf(product)
       : startPrefill
         ? nutritionFromPrefill(startPrefill)
         : (Object.fromEntries(NUTRIENTS.map(([k]) => [k, ""])) as NutritionFields),
@@ -146,7 +147,29 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
   const sizeUnit: ProductUnit = unit === "ml" ? "ml" : "g";
   const pkg = packageAmount ? parseAmount(packageAmount, sizeUnit) : null;
   const piece = avgPieceAmount ? parseAmount(avgPieceAmount, sizeUnit) : null;
-  const busy = saveProduct.isPending || saveGroup.isPending;
+  const busy = saveProduct.isPending;
+
+  const food = foods.data?.find((f) => String(f.id) === foodId);
+  // Other variants sharing the food's values: only then can this one have values of its own.
+  const otherVariants = food ? food.productCount - (product?.foodId === food.id ? 1 : 0) : 0;
+
+  /** The food's values fill the fields (piece weight and nutrition) when the variant takes them from it. */
+  function loadFoodValues(f: Food) {
+    setAvgPieceAmount(f.avgPieceAmount ? String(f.avgPieceAmount) : "");
+    setNutrition(nutritionOf(f));
+    setOffNutrition(f.nutritionSource === "off" ? nutritionOf(f) : null);
+  }
+
+  function chooseFood(id: string) {
+    setFoodId(id);
+    const f = foods.data?.find((x) => String(x.id) === id);
+    setFoodName(f?.name ?? "");
+    const others = f ? f.productCount - (product?.foodId === f.id ? 1 : 0) : 0;
+    if (f && others > 0) {
+      setOwnValues(false);
+      loadFoodValues(f);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -157,10 +180,6 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
     if (Object.values(nutritionValues).some((v) => Number.isNaN(v))) return setError("Valori nutrizionali non validi");
 
     try {
-      let resolvedGroupId: number | null = groupId && groupId !== NEW_GROUP ? Number(groupId) : null;
-      if (groupId === NEW_GROUP && newGroup.trim()) {
-        resolvedGroupId = (await saveGroup.mutateAsync({ name: newGroup })).id;
-      }
       const fromOff = offNutrition != null && NUTRIENTS.every(([k]) => nutrition[k] === offNutrition[k]);
       const input = {
         name,
@@ -169,7 +188,11 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
         barcode,
         packageAmount: pkg,
         avgPieceAmount: piece,
-        groupId: resolvedGroupId,
+        foodId: foodId ? Number(foodId) : null,
+        // A new food is named as typed, else like the product (an existing product would otherwise keep its food).
+        foodName: foodName.trim() || (foodId ? null : name),
+        // Alone in its food, a variant's values are the food's.
+        ownValues: ownValues && otherVariants > 0,
         ...nutritionValues,
         nutritionSource: fromOff ? ("off" as const) : null,
       };
@@ -246,6 +269,42 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
       <Field label="Marca">
         <input className="input" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="facoltativa" />
       </Field>
+      <Field label="Alimento" hint="Le marche e le confezioni dello stesso alimento si confrontano e si contano insieme">
+        <select className="input" value={foodId} onChange={(e) => chooseFood(e.target.value)}>
+          <option value="">Nuovo alimento</option>
+          {foods.data?.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label="Nome dell'alimento"
+        hint={food ? (food.productCount > 1 ? `Comune alle sue ${food.productCount} varianti` : undefined) : "Vuoto: il nome del prodotto"}
+      >
+        <input className="input" value={foodName} onChange={(e) => setFoodName(e.target.value)} placeholder={food ? undefined : name} required={!!food} />
+      </Field>
+      {otherVariants > 0 && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={ownValues}
+              onChange={(e) => {
+                setOwnValues(e.target.checked);
+                if (!e.target.checked && food) loadFoodValues(food);
+              }}
+            />
+            Valori propri di questa variante
+          </label>
+          <p className="muted small" data-testid="values-scope">
+            {ownValues
+              ? "Peso a pezzo e valori nutrizionali valgono solo per questa variante."
+              : `Peso a pezzo e valori nutrizionali sono quelli dell'alimento: modificarli li cambia per tutte le sue ${otherVariants + 1} varianti.`}
+          </p>
+        </>
+      )}
       <Field label="Come lo compri">
         <select className="input" value={unit} onChange={(e) => setUnit(e.target.value as ProductUnit)}>
           {PRODUCT_UNITS.map((u) => (
@@ -266,22 +325,6 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
           <input className="input" value={avgPieceAmount} onChange={(e) => setAvgPieceAmount(e.target.value)} inputMode="decimal" />
         </Field>
       </div>
-      <Field label="Gruppo" hint="Per confrontare marche diverse dello stesso prodotto">
-        <select className="input" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-          <option value="">Nessuno</option>
-          {groups.data?.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name}
-            </option>
-          ))}
-          <option value={NEW_GROUP}>+ Nuovo gruppo…</option>
-        </select>
-      </Field>
-      {groupId === NEW_GROUP && (
-        <Field label="Nome del nuovo gruppo">
-          <input className="input" value={newGroup} onChange={(e) => setNewGroup(e.target.value)} required />
-        </Field>
-      )}
       <details className="details" open={NUTRIENTS.some(([k]) => nutrition[k])}>
         <summary>Valori nutrizionali (per 100 {sizeUnit})</summary>
         <div className="grid-2">

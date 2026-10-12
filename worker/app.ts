@@ -4,7 +4,7 @@ import { accessAuth, remoteKeySet, sameOriginOnly, type AuthVariables, type KeyS
 import { analysisRoutes } from "./routes/analysis";
 import { chainRoutes } from "./routes/chains";
 import { diaryRoutes } from "./routes/diary";
-import { groupRoutes } from "./routes/groups";
+import { foodRoutes } from "./routes/foods";
 import { meRoutes } from "./routes/me";
 import { createOffRoutes } from "./routes/off";
 import { portionRoutes, productPortionRoutes } from "./routes/portions";
@@ -32,7 +32,7 @@ export function createApp(options: { keySet?: KeySetFactory; ai?: AiFactory; off
   app.route("/me", meRoutes);
   app.route("/chains", chainRoutes);
   app.route("/stores", storeRoutes);
-  app.route("/groups", groupRoutes);
+  app.route("/foods", foodRoutes);
   app.route("/products", productRoutes);
   app.route("/products", productPortionRoutes);
   app.route("/portions", portionRoutes);

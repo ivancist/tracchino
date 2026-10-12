@@ -9,7 +9,7 @@ import { MY_SHARE_SQL } from "./receipts";
 
 /** Spans longer than this are rejected: the per-day series would get pointlessly large. */
 const MAX_DAYS = 3700;
-/** Price history analysed per product/group (newest first): years of weekly purchases. */
+/** Price history analysed per product/food (newest first): years of weekly purchases. */
 const MAX_PURCHASES = 5000;
 
 const tooLong = (from?: string, to?: string) => !!from && !!to && Date.parse(to) - Date.parse(from) > MAX_DAYS * 86_400_000;
@@ -24,9 +24,9 @@ const PURCHASES_SELECT = `
     join receipts r on r.id = ri.receipt_id
     join stores s on s.id = r.store_id
     join chains ch on ch.id = s.chain_id
-    join products p on p.id = ri.product_id`;
+    join product_facts p on p.id = ri.product_id`;
 
-/** Rank on the unit most purchases use (a group could mix kg, l and pieces): one metric, never blended. */
+/** Rank on the unit most purchases use (a food's variants could mix kg and pieces): one metric, never blended. */
 function priceStats(purchases: PurchaseRow[]): PriceStats {
   const count = (u: string) => purchases.filter((p) => p.unit === u).length;
   const top = (["g", "ml", "pz"] as const).reduce((a, b) => (count(b) > count(a) ? b : a));
@@ -106,12 +106,12 @@ export const statsRoutes = new Hono<AppEnv>()
       .all<PurchaseRow>();
     return c.json(priceStats(results));
   })
-  /** Same, across every product of a group (e.g. all bananas, any brand). */
-  .get("/groups/:id", async (c) => {
+  /** Same, across every variant of a food (e.g. all bananas, any brand). */
+  .get("/foods/:id", async (c) => {
     const id = parseId(c);
-    const exists = await c.env.DB.prepare("select 1 from product_groups where id = ?").bind(id).first();
-    if (!exists) throw notFound("Gruppo non trovato");
-    const { results } = await c.env.DB.prepare(`${PURCHASES_SELECT} where p.group_id = ? order by r.date desc, r.id desc limit ?`)
+    const exists = await c.env.DB.prepare("select 1 from foods where id = ?").bind(id).first();
+    if (!exists) throw notFound("Alimento non trovato");
+    const { results } = await c.env.DB.prepare(`${PURCHASES_SELECT} where p.food_id = ? order by r.date desc, r.id desc limit ?`)
       .bind(id, MAX_PURCHASES)
       .all<PurchaseRow>();
     return c.json(priceStats(results));

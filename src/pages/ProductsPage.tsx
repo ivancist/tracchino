@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router";
 import { formatAmount } from "../../shared/quantity";
 import { rankByQuery } from "../../shared/text";
 import { BarcodeScanner } from "../components/BarcodeScanner";
-import { GroupsSection } from "../components/GroupsSection";
 import type { BarcodeStart } from "../components/ProductForm";
 import { productLabel } from "../components/ProductPicker";
 import { ApiError, errorMessage } from "../api";
@@ -91,7 +90,7 @@ export function ProductsPage() {
                   <br />
                   <span className="muted small">
                     {[
-                      p.groupName,
+                      p.variantCount > 1 ? p.foodName : null,
                       p.packageAmount ? `confezione da ${formatAmount(p.packageAmount, p.unit)}` : null,
                       stock ? lastPriceText(stock) : null,
                     ]
@@ -111,7 +110,6 @@ export function ProductsPage() {
           );
         })}
       </ul>
-      {!query.trim() && <GroupsSection />}
     </>
   );
 }

@@ -24,14 +24,25 @@ export type Store = {
   lastReceiptDate: string | null;
 };
 
-export type ProductGroup = { id: number; name: string; productCount: number };
+/** A food ("Yogurt greco"): its variants are products; the values are theirs unless a variant has its own. */
+export type Food = import("./nutrition").Nutrition & {
+  id: number;
+  name: string;
+  productCount: number;
+  avgPieceAmount: number | null;
+  nutritionSource: "off" | "manual" | null;
+};
 
 export type Product = {
   id: number;
   name: string;
   brand: string | null;
-  groupId: number | null;
-  groupName: string | null;
+  foodId: number;
+  foodName: string;
+  /** Variants of the food, this one included. */
+  variantCount: number;
+  /** Values (nutrition, piece weight) of its own; otherwise the food's, shown here as they apply. */
+  ownValues: boolean;
   barcode: string | null;
   unit: ProductUnit;
   packageAmount: number | null;
@@ -180,7 +191,7 @@ export type PastMealItem = import("./diary").MealItem & {
   productName: string;
   productBrand: string | null;
   unit: ProductUnit;
-  groupId: number | null;
+  foodId: number | null;
   portionName: string | null;
   /** The portion's weight today (what repeating it will use); null without a portion or if it was deleted. */
   portionAmount: number | null;

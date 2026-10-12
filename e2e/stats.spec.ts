@@ -17,9 +17,8 @@ test("statistiche e confronto prezzi tra negozi (dati calcolati a mano)", async 
   };
   const esselunga = await post("/api/stores", { chainId: await post("/api/chains", { name: `E2E Ess ${tag}` }), name: "Centro" });
   const lidl = await post("/api/stores", { chainId: await post("/api/chains", { name: `E2E Lidl ${tag}` }), name: "Viale" });
-  const groupId = await post("/api/groups", { name: `E2E Banane ${tag}` });
-  const chiquita = await post("/api/products", { name: `Banane Chiquita ${tag}`, unit: "g", groupId });
-  const sfuse = await post("/api/products", { name: `Banane sfuse ${tag}`, unit: "g", groupId });
+  const chiquita = await post("/api/products", { name: `Banane Chiquita ${tag}`, unit: "g", foodName: `E2E Banane ${tag}` });
+  const sfuse = await post("/api/products", { name: `Banane sfuse ${tag}`, unit: "g", foodName: `E2E Banane ${tag}` });
   const receipts = [
     // 2,00 € for 1 kg → 2,00 €/kg
     await post("/api/receipts", { storeId: esselunga, date: monday, items: [{ productId: chiquita, priceFullCents: 200, amount: 1000 }] }),
@@ -56,7 +55,7 @@ test("statistiche e confronto prezzi tra negozi (dati calcolati a mano)", async 
     await page.goto(`/prodotti/${chiquita}`);
     const section = page.getByTestId("price-section");
     await expect(section.getByTestId("store-comparison").locator("li")).toHaveCount(1);
-    await section.getByRole("button", { name: /Tutto il gruppo/ }).click();
+    await section.getByRole("button", { name: /Tutto l'alimento/ }).click();
     const rows = section.getByTestId("store-comparison").locator("li");
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText(`E2E Lidl ${tag}`);

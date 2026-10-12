@@ -110,7 +110,7 @@ export const receiptRoutes = new Hono<AppEnv>()
               ri.raw_text as rawText, ri.packages, ri.pieces, ri.amount, ri.price_full_cents as priceFullCents,
               ri.discount_cents as discountCents, ri.price_paid_cents as pricePaidCents, ri.split_count as splitCount
          from receipt_items ri
-         join products p on p.id = ri.product_id
+         join product_facts p on p.id = ri.product_id
         where ri.receipt_id = ?
         order by ri.id`,
     )

@@ -208,7 +208,16 @@ Richiesta dell'utente (2026-10-12): i gruppi sono scomodi. Banane sfuse e Chiqui
 - **Prezzi**: confronto tra varianti e negozi sempre disponibile per alimento, e per singola variante.
 - **Diario e scontrino**: si sceglie sempre la variante (scelta dell'utente), da un **elenco unico** che mostra le varianti raggruppate per alimento con la scorta accanto. Scegliere una variante finita mostra un **avviso**, senza bloccare.
 - **Migrazione**: ogni prodotto diventa un alimento con una variante (il gruppo Banane un alimento con due). Poi l'app **propone unioni da confermare** (nomi simili: yogurt greco, fiocchi d'avena, piselli, uova…); niente unioni automatiche.
-- Passi, ciascuno in produzione da solo: (1) suggerimenti ✅ (vedi Fase 7); (2) schema e migrazione; (3) proposte di unione; (4) scorte, consumi, lista e prezzi per alimento; (5) elenco unico con avviso nel diario e nello scontrino.
+- Passi, ciascuno in produzione da solo: (1) suggerimenti ✅ (vedi Fase 7); (2) schema e migrazione ✅; (3) proposte di unione; (4) scorte, consumi, lista e prezzi per alimento; (5) elenco unico con avviso nel diario e nello scontrino.
+- Decisioni del passo 2 (2026-10-12):
+  - la tabella `product_groups` diventa `foods` (rename, niente ricostruzione di `products`); valori sull'alimento, `products.own_values` per la variante; la vista `product_facts` dà i valori effettivi a tutte le letture;
+  - "valori" = valori nutrizionali **e** peso medio a pezzo, sempre insieme;
+  - nel form del prodotto: "Alimento" (esistente o nuovo), "Nome dell'alimento" (rinominarlo vale per tutte le varianti) e, se l'alimento ha altre varianti, "Valori propri di questa variante". Senza valori propri, i campi mostrano e modificano i valori dell'alimento, per tutte le varianti;
+  - un prodotto nuovo senza alimento scelto entra nell'alimento con lo stesso nome (maiuscole a parte), altrimenti ne crea uno; se entra senza valori, eredita quelli dell'alimento;
+  - le varianti di un alimento sono tutte in millilitri oppure tutte in grammi/pezzi;
+  - un alimento senza più varianti viene eliminato; la sezione "Gruppi" della pagina Prodotti non esiste più;
+  - "Pezzo" segue il peso a pezzo effettivo: cambiarlo sull'alimento aggiorna le porzioni "Pezzo" delle varianti che lo ereditano (se coincidevano col vecchio peso);
+  - migrazione: ogni gruppo diventa un alimento, ogni altro prodotto un alimento col suo nome; i valori dell'alimento vengono dalla prima variante con valori, il peso a pezzo dalla prima che lo ha; una variante con valori diversi li tiene come propri (Chiquita: 150 g a pezzo contro 120).
 
 ---
 
