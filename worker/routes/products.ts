@@ -48,6 +48,8 @@ function toValues(input: ParsedProduct, previous?: Values | null): Values {
 }
 
 const hasValues = (v: Values) => v.avgPieceAmount != null || NUTRITION_KEYS.some((k) => v[k] != null);
+const sameValues = (a: Values, b: Values | null) =>
+  a.avgPieceAmount === (b?.avgPieceAmount ?? null) && NUTRITION_KEYS.every((k) => a[k] === (b?.[k] ?? null));
 
 export const VALUE_COLUMNS = `avg_piece_amount = ?, kcal_100 = ?, protein_100 = ?, fat_100 = ?, carbs_100 = ?, sugars_100 = ?,
                        saturated_fat_100 = ?, fiber_100 = ?, salt_100 = ?, nutrition_source = ?`;
@@ -77,7 +79,7 @@ export const dropEmptyFoods = (d1: D1Database) =>
   d1.prepare("delete from foods where id not in (select food_id from products where food_id is not null)");
 
 /** Where a product goes: a food by id, or by name (created in the write's batch if missing). */
-type FoodTarget = { foodId: number | null; name: string; created: boolean; rename: string | null };
+type FoodTarget = { foodId: number | null; name: string; created: boolean; rename: string | null; others: number };
 
 /**
  * The food a product is written to: `foodId` (renamed to `foodName` if given), else the food named `foodName` (or the
@@ -94,11 +96,11 @@ async function resolveFood(d1: D1Database, input: ParsedProduct, productId: numb
   if (foodId != null) {
     const food = await d1.prepare("select name from foods where id = ?").bind(foodId).first<{ name: string }>();
     if (!food) throw new HttpError(400, { error: "invalid_input", message: "Alimento non trovato" });
-    target = { foodId, name: food.name, created: false, rename: input.foodName && input.foodName !== food.name ? input.foodName : null };
+    target = { foodId, name: food.name, created: false, rename: input.foodName && input.foodName !== food.name ? input.foodName : null, others: 0 };
   } else {
     const name = input.foodName ?? input.name;
     const found = await d1.prepare("select id from foods where lower(name) = lower(?)").bind(name).first<{ id: number }>();
-    target = { foodId: null, name, created: !found, rename: null };
+    target = { foodId: null, name, created: !found, rename: null, others: 0 };
   }
   const others = await d1
     .prepare(
@@ -113,7 +115,7 @@ async function resolveFood(d1: D1Database, input: ParsedProduct, productId: numb
       message: "Le altre varianti di questo alimento sono in un'altra unità (grammi o pezzi contro millilitri): scegli un altro alimento",
     });
   }
-  return target;
+  return { ...target, others: others.results.length };
 }
 
 /** The target food's id inside a batch (binds: food id or null, food name): by name it exists once the batch has created it. */
@@ -169,16 +171,29 @@ async function syncPiecePortions(d1: D1Database, before: Map<number, number | nu
   for (const [id, amount] of after) await syncDefaultPortion(d1, id, "piece", amount, before.get(id) ?? null);
 }
 
-/** A portion named "Pezzo" defines the average piece weight (the owner may set it there rather than on the product): the variant's own, or its food's. */
+/**
+ * A portion named "Pezzo" defines the average piece weight (the owner may set it there rather than on the product): the
+ * variant's own, or its food's when it is alone in it. An inheriting variant sharing its food takes the food's values as
+ * its own, with the new weight: the other variants don't change.
+ */
 export async function pieceWeightFromPortion(d1: D1Database, productId: number, portion: { name: string; amount: number }) {
   if (!(DEFAULT_PORTIONS.piece.aliases as readonly string[]).includes(portion.name.trim().toLowerCase())) return;
-  const product = await d1.prepare("select food_id as foodId, own_values as own from products where id = ?").bind(productId).first<{ foodId: number; own: number }>();
+  const product = await d1
+    .prepare("select food_id as foodId, own_values as own, (select count(*) from products o where o.food_id = p.food_id and o.id != p.id) as others from products p where id = ?")
+    .bind(productId)
+    .first<{ foodId: number; own: number; others: number }>();
   if (!product) return;
   const before = await pieceWeights(d1, [productId], [product.foodId]);
-  await (product.own
-    ? d1.prepare("update products set avg_piece_amount = ? where id = ?").bind(portion.amount, productId)
-    : d1.prepare("update foods set avg_piece_amount = ? where id = ?").bind(portion.amount, product.foodId)
-  ).run();
+  if (product.own) await d1.prepare("update products set avg_piece_amount = ? where id = ?").bind(portion.amount, productId).run();
+  else if (product.others === 0) await d1.prepare("update foods set avg_piece_amount = ? where id = ?").bind(portion.amount, product.foodId).run();
+  else {
+    const food = await d1.prepare(`select ${VALUES_SELECT} from foods where id = ?`).bind(product.foodId).first<Values>();
+    if (food?.avgPieceAmount === portion.amount) return;
+    await d1
+      .prepare(`update products set own_values = 1, ${VALUE_COLUMNS} where id = ?`)
+      .bind(...valueParams({ ...food!, avgPieceAmount: portion.amount }), productId)
+      .run();
+  }
   await syncPiecePortions(d1, before, [productId], [product.foodId]);
 }
 
@@ -188,8 +203,9 @@ async function loadProduct(env: Env, id: number): Promise<Product | null> {
 }
 
 /**
- * Writes a product and its values: its own (`ownValues`), or its food's, for every variant. A new variant joining an
- * existing food (chosen, or found by name) with no values at all leaves the food's as they are: it inherits them.
+ * Writes a product and its values: its own (`ownValues`), or its food's. A variant sharing its food with others never
+ * changes the food's values by accident: unchanged (or none, for a new variant) it inherits them, different they become
+ * its own; only `updateFood` writes them to the food, for every inheriting variant. Alone in its food, its values are the food's.
  */
 async function writeProduct(d1: D1Database, input: ParsedProduct, id: number | null) {
   const previous = id == null ? null : await d1.prepare("select food_id as foodId, package_amount as packageAmount from products where id = ?").bind(id).first<{ foodId: number; packageAmount: number | null }>();
@@ -199,14 +215,14 @@ async function writeProduct(d1: D1Database, input: ParsedProduct, id: number | n
   const knownFoods = [food.foodId, previous?.foodId].filter((f): f is number => f != null);
   const before = await pieceWeights(d1, id == null ? [] : [id], knownFoods);
 
-  const target = input.ownValues
-    ? id == null
-      ? null
-      : await d1.prepare(`select ${VALUES_SELECT} from products where id = ? and own_values`).bind(id).first<Values>()
-    : await d1.prepare(`select ${VALUES_SELECT} from foods where id = ${FOOD_ID_SQL}`).bind(...foodRef).first<Values>();
-  const values = toValues(input, target);
-  const fields = [input.name, input.brand, input.barcode, input.unit, input.packageAmount, ...foodRef, input.ownValues ? 1 : 0, ...valueParams(input.ownValues ? values : null)];
-  const joiningAsIs = id == null && !food.created && !hasValues(values);
+  const foodValues = food.created ? null : await d1.prepare(`select ${VALUES_SELECT} from foods where id = ${FOOD_ID_SQL}`).bind(...foodRef).first<Values>();
+  const typed = toValues(input, foodValues);
+  const joiningAsIs = id == null && !food.created && !hasValues(typed);
+  const own = input.ownValues || (food.others > 0 && !input.updateFood && !joiningAsIs && !sameValues(typed, foodValues));
+  const values = own
+    ? toValues(input, id == null ? null : await d1.prepare(`select ${VALUES_SELECT} from products where id = ? and own_values`).bind(id).first<Values>())
+    : typed;
+  const fields = [input.name, input.brand, input.barcode, input.unit, input.packageAmount, ...foodRef, own ? 1 : 0, ...valueParams(own ? values : null)];
 
   // One batch (atomic): a food created or emptied by another request in between can't leave a product pointing nowhere.
   const batch = [
@@ -230,7 +246,7 @@ async function writeProduct(d1: D1Database, input: ParsedProduct, id: number | n
               where id = ? returning id, food_id as foodId`,
           )
           .bind(...fields, id),
-    ...(!input.ownValues && !joiningAsIs ? [d1.prepare(`update foods set ${VALUE_COLUMNS} where id = ${FOOD_ID_SQL}`).bind(...valueParams(values), ...foodRef)] : []),
+    ...(!own && !joiningAsIs ? [d1.prepare(`update foods set ${VALUE_COLUMNS} where id = ${FOOD_ID_SQL}`).bind(...valueParams(values), ...foodRef)] : []),
     dropEmptyFoods(d1),
   ];
   const results = await d1.batch<{ id: number; foodId: number }>(batch).catch((err: unknown) => {

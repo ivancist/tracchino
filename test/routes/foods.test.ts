@@ -41,12 +41,24 @@ describe("foods and variants", () => {
     expect((await foods())[0]).toMatchObject({ productCount: 3, kcal100: 97 });
   });
 
-  it("editing a variant's inherited values changes the food, for every variant", async () => {
+  it("editing a variant's inherited values makes them its own; only updateFood changes the food, for every variant", async () => {
     const neogal = await api.product({ name: "Yogurt greco", brand: "Neogal", ...yogurt });
     const fage = await api.product({ name: "Yogurt greco", brand: "Fage", unit: "g", foodName: "Yogurt greco" });
     const { foodId } = await product(fage);
-    await api.patch(`/api/products/${fage}`, { name: "Yogurt greco", brand: "Fage", unit: "g", foodId, kcal100: 100, protein100: 9, fat100: 5 });
+    // Typed without asking for the food: the Fage's own, the Neogal and the food keep 97
+    await api.patch(`/api/products/${fage}`, { name: "Yogurt greco", brand: "Fage", unit: "g", foodId, kcal100: 110, protein100: 9, fat100: 5 });
+    expect(await product(fage)).toMatchObject({ ownValues: true, kcal100: 110, protein100: 9 });
+    expect(await product(neogal)).toMatchObject({ ownValues: false, kcal100: 97 });
+    expect((await foods())[0]).toMatchObject({ kcal100: 97 });
+
+    // The food's values, unchanged: the Fage inherits again
+    await api.patch(`/api/products/${fage}`, { name: "Yogurt greco", brand: "Fage", foodId, ...yogurt });
+    expect(await product(fage)).toMatchObject({ ownValues: false, kcal100: 97 });
+
+    // Explicit request: the food changes, for both
+    await api.patch(`/api/products/${fage}`, { name: "Yogurt greco", brand: "Fage", unit: "g", foodId, updateFood: true, kcal100: 100, protein100: 9, fat100: 5 });
     expect(await product(neogal)).toMatchObject({ kcal100: 100 });
+    expect(await product(fage)).toMatchObject({ ownValues: false, kcal100: 100 });
 
     // Own values, then back to the food's: the own copy is cleared, the food's apply
     await api.patch(`/api/products/${fage}`, { name: "Yogurt greco", unit: "g", foodId, ownValues: true, kcal100: 120 });
@@ -97,23 +109,32 @@ describe("foods and variants", () => {
     expect(await product(chiquita)).toMatchObject({ avgPieceAmount: 120 });
     expect(await portions(chiquita)).toEqual([{ name: "Pezzo", amount: 120 }]);
 
-    // 130 g from the Chiquita: the food changes, both "Pezzo" portions follow (they matched the old weight)
+    // 130 g for the food, on request: both "Pezzo" portions follow (they matched the old weight)
     const foodId = (await product(loose)).foodId;
-    await api.patch(`/api/products/${chiquita}`, { name: "Banane", brand: "Chiquita", unit: "pz", foodId, avgPieceAmount: 130 });
+    await api.patch(`/api/products/${chiquita}`, { name: "Banane", brand: "Chiquita", unit: "pz", foodId, updateFood: true, avgPieceAmount: 130 });
     expect(await portions(loose)).toEqual([{ name: "Pezzo", amount: 130 }]);
     expect(await portions(chiquita)).toEqual([{ name: "Pezzo", amount: 130 }]);
 
-    // A "Pezzo" portion of 140 g on the loose ones: the food's weight, and the Chiquita's "Pezzo" follows
-    const [{ id: pezzo }] = (await env.DB.prepare("select id from portions where product_id = ?").bind(loose).all<{ id: number }>()).results as [{ id: number }];
-    expect((await api.patch(`/api/portions/${pezzo}`, { name: "Pezzo", amount: 140 })).status).toBe(200);
-    expect(await product(chiquita)).toMatchObject({ avgPieceAmount: 140 });
-    expect(await portions(chiquita)).toEqual([{ name: "Pezzo", amount: 140 }]);
-
-    // A variant with its own weight is left alone
-    await api.patch(`/api/products/${chiquita}`, { name: "Banane", brand: "Chiquita", unit: "pz", foodId, ownValues: true, avgPieceAmount: 150 });
-    await api.patch(`/api/portions/${pezzo}`, { name: "Pezzo", amount: 120 });
-    expect(await product(chiquita)).toMatchObject({ avgPieceAmount: 150 });
+    // 150 g typed on the Chiquita alone: its own weight, the loose ones keep 130
+    await api.patch(`/api/products/${chiquita}`, { name: "Banane", brand: "Chiquita", unit: "pz", foodId, avgPieceAmount: 150 });
+    expect(await product(chiquita)).toMatchObject({ ownValues: true, avgPieceAmount: 150 });
     expect(await portions(chiquita)).toEqual([{ name: "Pezzo", amount: 150 }]);
+    expect(await product(loose)).toMatchObject({ ownValues: false, avgPieceAmount: 130 });
+    expect(await portions(loose)).toEqual([{ name: "Pezzo", amount: 130 }]);
+  });
+
+  it("a 'Pezzo' portion sets the food's weight when the product is alone in it, else the product's own (the others don't change)", async () => {
+    const loose = await api.product({ name: "Banane", unit: "g", kcal100: 89, avgPieceAmount: 120 });
+    const pezzo = async (id: number) =>
+      ((await env.DB.prepare("select id from portions where product_id = ? and name = 'Pezzo'").bind(id).first<{ id: number }>())!).id;
+    expect((await api.patch(`/api/portions/${await pezzo(loose)}`, { name: "Pezzo", amount: 125 })).status).toBe(200);
+    expect((await foods())[0]).toMatchObject({ avgPieceAmount: 125 });
+
+    const bio = await api.product({ name: "Banane", brand: "Bio", unit: "pz", foodName: "Banane" });
+    expect((await api.patch(`/api/portions/${await pezzo(loose)}`, { name: "Pezzo", amount: 140 })).status).toBe(200);
+    expect(await product(loose)).toMatchObject({ ownValues: true, avgPieceAmount: 140, kcal100: 89 });
+    expect(await product(bio)).toMatchObject({ ownValues: false, avgPieceAmount: 125 });
+    expect(await portions(bio)).toEqual([{ name: "Pezzo", amount: 125 }]);
   });
 
   it("merging across foods: the source's food goes, the target's food takes the source's nutrition if it had none", async () => {
@@ -144,6 +165,34 @@ describe("foods and variants", () => {
 });
 
 describe("foods: more cases", () => {
+  it("a new variant with values (typed, or from Open Food Facts) keeps them as its own; the food and the other variants don't change", async () => {
+    const neogal = await api.product({ name: "Yogurt greco", brand: "Neogal", ...yogurt });
+    const { foodId } = await product(neogal);
+    const fage = await api.product({ name: "Fage Total 0%", brand: "Fage", unit: "g", foodId, kcal100: 54, protein100: 10, nutritionSource: "off" });
+    expect(await product(fage)).toMatchObject({ ownValues: true, kcal100: 54, protein100: 10, fat100: null, nutritionSource: "off" });
+    // Found by name (no food chosen): the same
+    const lidl = await api.product({ name: "Yogurt greco", brand: "Lidl", unit: "g", kcal100: 60 });
+    expect(await product(lidl)).toMatchObject({ foodId, ownValues: true, kcal100: 60 });
+    expect(await product(neogal)).toMatchObject({ ownValues: false, kcal100: 97, protein100: 9 });
+    expect((await foods())[0]).toMatchObject({ productCount: 3, kcal100: 97, protein100: 9, fat100: 5 });
+
+    // With the food's own values, unchanged, it inherits; on request a new variant's values become the food's
+    const coop = await api.product({ name: "Yogurt greco", brand: "Coop", foodId, ...yogurt });
+    expect(await product(coop)).toMatchObject({ ownValues: false, kcal100: 97 });
+    const conad = await api.product({ name: "Yogurt greco", brand: "Conad", unit: "g", foodId, updateFood: true, kcal100: 95 });
+    expect(await product(conad)).toMatchObject({ ownValues: false, kcal100: 95, protein100: null });
+    expect(await product(neogal)).toMatchObject({ kcal100: 95 });
+    expect(await product(fage)).toMatchObject({ kcal100: 54 }); // own values: untouched
+  });
+
+  it("alone in its food a product's values are the food's: an edit writes them there", async () => {
+    const id = await api.product({ name: "Avena", unit: "g", kcal100: 370 });
+    await api.patch(`/api/products/${id}`, { name: "Avena", unit: "g", kcal100: 380 });
+    expect(await product(id)).toMatchObject({ ownValues: false, kcal100: 380 });
+    expect((await foods())[0]).toMatchObject({ kcal100: 380 });
+    expect((await api.post("/api/products", { name: "X", unit: "g", updateFood: "yes" })).status).toBe(400);
+  });
+
   it("a product without a food named joins the food of its own name (any case) and inherits, leaving the food's values alone", async () => {
     const first = await api.product({ name: "yogurt GRECO", brand: "Neogal", ...yogurt });
     const second = await api.product({ name: "Yogurt greco", brand: "Fage", unit: "g" });

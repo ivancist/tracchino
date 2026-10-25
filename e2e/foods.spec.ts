@@ -28,18 +28,28 @@ test("alimento: varianti con i valori dell'alimento, una con valori propri; nuov
     await expect(page.getByLabel("Alimento", { exact: true })).toHaveValue(String((await get(fage)).foodId));
     await expect(page.getByLabel("Nome dell'alimento")).toHaveValue(food);
     const scope = page.getByTestId("values-scope");
-    await expect(scope.getByLabel(`Uguali per tutti i prodotti «${food}» (2)`)).toBeChecked();
-    await expect(scope).toContainText(`Se li modifichi, cambiano per tutti e 2 i prodotti «${food}».`);
+    await expect(scope).toContainText(`Quelli di «${food}». Se ne scrivi uno, valgono solo per questo prodotto.`);
     await expect(page.getByLabel("kcal")).toHaveValue("97");
 
-    // Own values for Fage: the other variant keeps the food's
-    await scope.getByLabel("Solo per questo prodotto").check();
-    await expect(scope).toContainText(`Gli altri prodotti «${food}» non cambiano.`);
+    // Typing a value makes it the Fage's own: the other variant keeps the food's
     await page.getByLabel("kcal").fill("57");
+    await expect(scope).toContainText(`Solo per questo prodotto: gli altri prodotti «${food}» non cambiano.`);
     await page.getByRole("button", { name: "Salva prodotto" }).click();
     await expect.poll(async () => (await get(fage)).kcal100).toBe(57);
     expect(await get(fage)).toMatchObject({ ownValues: true, protein100: 9 });
     expect(await get(neogal)).toMatchObject({ ownValues: false, kcal100: 97 });
+
+    // The food's values change only on request: back to them, then "Modifica per tutti"
+    await page.goto(`/prodotti/${fage}`);
+    await expect(page.getByLabel("kcal")).toHaveValue("57");
+    await scope.getByRole("button", { name: "Usa quelli dell'alimento" }).click();
+    await expect(page.getByLabel("kcal")).toHaveValue("97");
+    await scope.getByRole("button", { name: "Modifica per tutti i prodotti" }).click();
+    await expect(scope).toContainText(`Stai modificando i valori di «${food}»`);
+    await page.getByLabel("kcal").fill("98");
+    await page.getByRole("button", { name: "Salva prodotto" }).click();
+    await expect.poll(async () => (await get(neogal)).kcal100).toBe(98);
+    expect(await get(fage)).toMatchObject({ ownValues: false, kcal100: 98 });
 
     // A new product picks the food from the list: its values fill the form
     await page.goto("/prodotti/nuovo");
@@ -47,7 +57,7 @@ test("alimento: varianti con i valori dell'alimento, una con valori propri; nuov
     await page.getByLabel("Marca").fill("Lidl");
     await page.getByLabel("Alimento", { exact: true }).selectOption({ label: food });
     await expect(page.getByLabel("Nome dell'alimento")).toHaveValue(food);
-    await expect(page.getByLabel("kcal")).toHaveValue("97");
+    await expect(page.getByLabel("kcal")).toHaveValue("98");
     if (info.project.name === "mobile") {
       await page.setViewportSize({ width: 360, height: 780 });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -58,7 +68,40 @@ test("alimento: varianti con i valori dell'alimento, una con valori propri; nuov
     await expect(page).not.toHaveURL(/\/nuovo$/);
     const lidl = (await (await request.get("/api/products")).json() as Product[]).find((p) => p.brand === "Lidl" && p.name === `Yogurt ${tag}`)!;
     created.push(lidl.id);
-    expect(lidl).toMatchObject({ foodName: food, variantCount: 3, ownValues: false, kcal100: 97 });
+    expect(lidl).toMatchObject({ foodName: food, variantCount: 3, ownValues: false, kcal100: 98 });
+
+    // A new product of the food found on Open Food Facts (faked): its label is its own, the food's stay
+    const code = "4006381333931";
+    await page.route("**/api/off/*", (route) =>
+      route.fulfill({
+        json: {
+          existingProductId: null,
+          prefill: {
+            barcode: code,
+            name: `Yogurt ${tag} OFF`,
+            brand: "Coop",
+            unit: "g",
+            packageAmount: 500,
+            nutrition: { kcal100: 60, protein100: 10, fat100: 0.5, saturatedFat100: null, carbs100: 4, sugars100: 4, fiber100: null, salt100: 0.1 },
+            warnings: [],
+          },
+        },
+      }),
+    );
+    await page.goto("/prodotti/nuovo");
+    await page.getByLabel("Nome", { exact: true }).fill(`Yogurt ${tag} OFF`);
+    await page.getByLabel("Alimento", { exact: true }).selectOption({ label: food });
+    await expect(page.getByLabel("kcal")).toHaveValue("98");
+    await page.getByLabel("Codice a barre", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "Cerca su Open Food Facts" }).click();
+    await expect(page.getByLabel("kcal")).toHaveValue("60");
+    await expect(scope).toContainText("Solo per questo prodotto");
+    await page.getByRole("button", { name: "Salva prodotto" }).click();
+    await expect(page).not.toHaveURL(/\/nuovo$/);
+    const coop = (await (await request.get("/api/products")).json() as Product[]).find((p) => p.name === `Yogurt ${tag} OFF`)!;
+    created.push(coop.id);
+    expect(coop).toMatchObject({ foodName: food, ownValues: true, kcal100: 60, protein100: 10, nutritionSource: "off" });
+    expect(await get(neogal)).toMatchObject({ kcal100: 98, protein100: 9 });
   } finally {
     for (const id of created) await request.delete(`/api/products/${id}`);
   }

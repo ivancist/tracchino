@@ -427,6 +427,13 @@ Segnalazione dell'utente: burro di arachidi (unito al peanut butter) "finisce in
 - Non coperti, consapevolmente: test automatico della migrazione 0011 (verificata su una copia dei dati e poi in produzione, valori identici per tutti i 78 prodotti); e2e di "↻ Ripeti" con il selettore raggruppato e l'avviso (stesso componente dell'aggiunta, coperto lì); "Non suggerire" quando cambia la variante da comprare.
 - 542 Vitest, 68 e2e ×2.
 
+## Valori solo per il prodotto (branch `product-own-values`, 2026-10-25)
+
+Richiesta dell'utente: i valori trovati dal barcode o scritti a mano devono valere per il prodotto, non per tutto l'alimento; cambiare quelli dell'alimento deve richiedere un'azione esplicita (PLAN Fase 8).
+- Worker (`writeProduct`): se l'alimento ha altri prodotti, valori uguali a quelli dell'alimento (o nessuno, per un prodotto nuovo) → eredita; diversi → propri, anche senza `ownValues` (vale anche quando l'alimento è trovato per nome). Solo `updateFood: true` li scrive sull'alimento. Prodotto unico dell'alimento: come prima. `pieceWeightFromPortion`: la porzione "Pezzo" di un prodotto che condivide l'alimento gli dà valori propri.
+- Form: al posto delle due scelte, testo "Quelli di «X»…"; scrivere un valore (o importarlo da OFF, anche dopo aver scelto l'alimento) lo rende "Solo per questo prodotto" con "Usa quelli dell'alimento"; "Modifica per tutti i prodotti" con avviso e "Annulla".
+- Test: 545 Vitest (prodotto nuovo con valori OFF o trovato per nome → propri; modifica → propri, con `updateFood` → alimento; "Pezzo"), 68 e2e (anche barcode OFF finto dopo la scelta dell'alimento). Mutazione (regola tolta) rilevata da 3 test. Trovato dall'e2e a 360 px: il pulsante con il nome dell'alimento sbordava, etichette accorciate. Nessuna migrazione.
+
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").
 2. Workers AI come riserva della scansione: rimandato (PLAN §5).

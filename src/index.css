@@ -1242,7 +1242,7 @@ ul.notice {
   margin-top: 0.25rem;
 }
 
-/* Whose values a product uses (its food's or its own): radio choices, no browser frame, label above like a field. */
+/* Whose values a product uses (its food's or its own): no browser frame, label above like a field. */
 .value-scope {
   border: none;
   margin: 0;

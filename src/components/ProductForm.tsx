@@ -38,6 +38,12 @@ type Lookup =
   | { state: "prefilled"; warnings: string[]; nutritionPending: OffPrefill | null }
   | { state: "error"; message: string };
 
+/**
+ * Whose values the fields hold when the food has other variants: the food's, inherited as they are; this product's own
+ * (the default as soon as anything is typed or imported); or the food's, edited for every variant (explicit request only).
+ */
+type ValuesMode = "inherit" | "own" | "food";
+
 /** What the form arrived with from a barcode scan elsewhere (products list). */
 export type BarcodeStart = { barcode: string; lookup: OffLookup | null; message?: string };
 
@@ -77,7 +83,7 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
   // Food: "" = a new one, named `foodName` (the product's name when empty).
   const [foodId, setFoodId] = useState(product ? String(product.foodId) : "");
   const [foodName, setFoodName] = useState(product?.foodName ?? "");
-  const [ownValues, setOwnValues] = useState(product?.ownValues ?? false);
+  const [valuesMode, setValuesMode] = useState<ValuesMode>(product?.ownValues ? "own" : "inherit");
   const [nutrition, setNutrition] = useState<NutritionFields>(() =>
     product
       ? nutritionOf(product)
@@ -100,9 +106,9 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
 
   // The lookup resolves after an await: read the fields as they are then, not as they were when it started
   // (the user may have kept typing).
-  const current = useRef({ name, brand, packageAmount, unit, nutrition });
+  const current = useRef({ name, brand, packageAmount, unit, nutrition, valuesMode });
   useEffect(() => {
-    current.current = { name, brand, packageAmount, unit, nutrition };
+    current.current = { name, brand, packageAmount, unit, nutrition, valuesMode };
   });
 
   /** Fills what's still empty (never overwrites typed values); nutrition only when none was entered. */
@@ -113,10 +119,12 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
     if (p.packageAmount && !now.packageAmount.trim()) setPackageAmount(String(p.packageAmount));
     // Unit follows OFF for a new product (values per 100 ml vs 100 g), unless sold by the piece or a size was typed.
     if (!product && now.unit !== "pz" && !now.packageAmount.trim()) setUnit(p.unit);
-    const nutritionFree = emptyNutrition(now.nutrition);
+    // Values inherited from the food weren't typed: the product's own label replaces them.
+    const nutritionFree = emptyNutrition(now.nutrition) || now.valuesMode === "inherit";
     if (hasNutrition(p) && nutritionFree) {
       setNutrition(nutritionFromPrefill(p));
       setOffNutrition(nutritionFromPrefill(p));
+      if (now.valuesMode === "inherit") setValuesMode("own");
     }
     setLookup({ state: "prefilled", warnings: p.warnings, nutritionPending: hasNutrition(p) && !nutritionFree ? p : null });
   }
@@ -160,16 +168,24 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
     setOffNutrition(f.nutritionSource === "off" ? nutritionOf(f) : null);
   }
 
+  /** Values already in the fields (typed, imported, or the product's) stay this product's own; empty ones take the food's. */
   function chooseFood(id: string) {
     setFoodId(id);
     const f = foods.data?.find((x) => String(x.id) === id);
     setFoodName(f?.name ?? "");
     const others = f ? f.productCount - (product?.foodId === f.id ? 1 : 0) : 0;
-    if (f && others > 0) {
-      setOwnValues(false);
+    if (!f || others === 0) return;
+    if (f.id === product?.foodId) {
+      setValuesMode(product.ownValues ? "own" : "inherit");
+      if (!product.ownValues) loadFoodValues(f);
+    } else if (emptyNutrition(nutrition) && !avgPieceAmount.trim()) {
+      setValuesMode("inherit");
       loadFoodValues(f);
-    }
+    } else setValuesMode("own");
   }
+
+  /** Typing over the food's values makes them this product's own. */
+  const editValues = () => setValuesMode((m) => (m === "inherit" ? "own" : m));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -192,7 +208,8 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
         // A new food is named as typed, else like the product (an existing product would otherwise keep its food).
         foodName: foodName.trim() || (foodId ? null : name),
         // Alone in its food, a variant's values are the food's.
-        ownValues: ownValues && otherVariants > 0,
+        ownValues: valuesMode === "own" && otherVariants > 0,
+        updateFood: valuesMode === "food" && otherVariants > 0,
         ...nutritionValues,
         nutritionSource: fromOff ? ("off" as const) : null,
       };
@@ -253,6 +270,7 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
                   const values = nutritionFromPrefill(lookup.nutritionPending!);
                   setNutrition(values);
                   setOffNutrition(values);
+                  editValues();
                   setLookup({ ...lookup, nutritionPending: null });
                 }}
               >
@@ -288,27 +306,36 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
       {otherVariants > 0 && food && (
         <fieldset className="value-scope" data-testid="values-scope">
           <legend className="field-label">Valori nutrizionali e peso a pezzo</legend>
-          <label className="check">
-            <input
-              type="radio"
-              name="values-scope"
-              checked={!ownValues}
-              onChange={() => {
-                setOwnValues(false);
-                loadFoodValues(food);
-              }}
-            />
-            Uguali per tutti i prodotti «{food.name}» ({otherVariants + 1})
-          </label>
-          <label className="check">
-            <input type="radio" name="values-scope" checked={ownValues} onChange={() => setOwnValues(true)} />
-            Solo per questo prodotto
-          </label>
-          <p className="muted small">
-            {ownValues
-              ? `Gli altri prodotti «${food.name}» non cambiano.`
-              : `Se li modifichi, cambiano per tutti e ${otherVariants + 1} i prodotti «${food.name}».`}
-          </p>
+          {valuesMode === "inherit" && (
+            <p className="small">
+              Quelli di «{food.name}». Se ne scrivi uno, valgono solo per questo prodotto.
+            </p>
+          )}
+          {valuesMode === "own" && <p className="small">Solo per questo prodotto: gli altri prodotti «{food.name}» non cambiano.</p>}
+          {valuesMode === "food" && (
+            <p className="notice warn small">
+              Stai modificando i valori di «{food.name}»: cambiano per tutti i prodotti che li usano ({otherVariants + 1} prodotti in tutto).
+            </p>
+          )}
+          <div className="actions start">
+            {valuesMode !== "inherit" && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setValuesMode("inherit");
+                  loadFoodValues(food);
+                }}
+              >
+                {valuesMode === "food" ? "Annulla" : "Usa quelli dell'alimento"}
+              </button>
+            )}
+            {valuesMode === "inherit" && (
+              <button type="button" className="button" onClick={() => setValuesMode("food")}>
+                Modifica per tutti i prodotti
+              </button>
+            )}
+          </div>
         </fieldset>
       )}
       <Field label="Come lo compri">
@@ -328,7 +355,15 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
           label="Peso medio a pezzo"
           hint={`${piece ? `${formatAmount(piece, sizeUnit)} · ` : "es. banana 120 g · "}per i prodotti contati a pezzi: nello scontrino scrivi i pezzi, nel diario usa la porzione «Pezzo»`}
         >
-          <input className="input" value={avgPieceAmount} onChange={(e) => setAvgPieceAmount(e.target.value)} inputMode="decimal" />
+          <input
+            className="input"
+            value={avgPieceAmount}
+            onChange={(e) => {
+              setAvgPieceAmount(e.target.value);
+              editValues();
+            }}
+            inputMode="decimal"
+          />
         </Field>
       </div>
       <details className="details" open={NUTRIENTS.some(([k]) => nutrition[k])}>
@@ -340,7 +375,10 @@ export function ProductForm({ product, initialName, start, onSaved, onUseExistin
                 className="input"
                 inputMode="decimal"
                 value={nutrition[key]}
-                onChange={(e) => setNutrition((n) => ({ ...n, [key]: e.target.value }))}
+                onChange={(e) => {
+                  setNutrition((n) => ({ ...n, [key]: e.target.value }));
+                  editValues();
+                }}
               />
             </Field>
           ))}

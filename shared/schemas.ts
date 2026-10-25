@@ -65,8 +65,13 @@ export const productInput = z.object({
   foodId: optionalPositiveInt,
   /** The food's name: of the new food, or a rename of `foodId`'s (absent: unchanged). */
   foodName: optionalText(80),
-  /** The values below (nutrition, piece weight) are this variant's own; otherwise they are written to the food, for all its variants. */
+  /**
+   * The values below (nutrition, piece weight) are this variant's own. Otherwise they are the food's: unchanged, the
+   * variant inherits them; different, they become its own too, unless `updateFood` (or no other variant shares the food).
+   */
   ownValues: z.boolean().default(false),
+  /** Write the values to the food, for every variant inheriting them: only on an explicit request. */
+  updateFood: z.boolean().default(false),
   barcode,
   unit: z.enum(PRODUCT_UNITS),
   packageAmount: optionalPositiveInt,
