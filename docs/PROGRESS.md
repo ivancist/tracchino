@@ -5,7 +5,7 @@ Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `27a229f`** (versione Worker `a1b4e3b4`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- **Produzione = `main` = `f51e065`** (versione Worker `1701ebe7`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0012` (ultime: `0011_foods`, `0012_food_merge_rejections`). Backup pre-migrazione in `backups/` (gitignored).
 - **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3, 4 e 5 in produzione (passo 5: versione `d812e201`, solo codice). Fase 8 completa e rivista (vedi sotto).
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
@@ -432,6 +432,7 @@ Segnalazione dell'utente: burro di arachidi (unito al peanut butter) "finisce in
 Richiesta dell'utente: i valori trovati dal barcode o scritti a mano devono valere per il prodotto, non per tutto l'alimento; cambiare quelli dell'alimento deve richiedere un'azione esplicita (PLAN Fase 8).
 - Worker (`writeProduct`): se l'alimento ha altri prodotti, valori uguali a quelli dell'alimento (o nessuno, per un prodotto nuovo) → eredita; diversi → propri, anche senza `ownValues` (vale anche quando l'alimento è trovato per nome). Solo `updateFood: true` li scrive sull'alimento. Prodotto unico dell'alimento: come prima. `pieceWeightFromPortion`: la porzione "Pezzo" di un prodotto che condivide l'alimento gli dà valori propri.
 - Form: al posto delle due scelte, testo "Quelli di «X»…"; scrivere un valore (o importarlo da OFF, anche dopo aver scelto l'alimento) lo rende "Solo per questo prodotto" con "Usa quelli dell'alimento"; "Modifica per tutti i prodotti" con avviso e "Annulla".
+- In produzione dal 2026-10-25 (solo codice): fast-forward di `main` a `f51e065`, deploy (versione `1701ebe7`), smoke test → 302.
 - Test: 545 Vitest (prodotto nuovo con valori OFF o trovato per nome → propri; modifica → propri, con `updateFood` → alimento; "Pezzo"), 68 e2e (anche barcode OFF finto dopo la scelta dell'alimento). Mutazione (regola tolta) rilevata da 3 test. Trovato dall'e2e a 360 px: il pulsante con il nome dell'alimento sbordava, etichette accorciate. Nessuna migrazione.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
