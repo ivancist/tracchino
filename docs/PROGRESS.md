@@ -5,7 +5,7 @@ Ultimo aggiornamento: 2026-12-17 (scansione: sconti e omaggi lontani dal prodott
 
 ## Riprendere da qui
 
-- **Produzione = `main` = `f51e065`** (versione Worker `1701ebe7`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
+- **Produzione = `main` = `030fcd2`** (versione Worker `10a92d50`). Nessun branch aperto: si lavora su un branch nuovo e si fa fast-forward su `main`.
 - Migrazioni applicate in produzione: `0000`…`0012` (ultime: `0011_foods`, `0012_food_merge_rejections`). Backup pre-migrazione in `backups/` (gitignored).
 - **In corso: Fase 8 "Alimenti e varianti"** (PLAN §4, Fase 8), chiesta dall'utente il 2026-10-12. Passo 1 (suggerimenti) in produzione; passo 2 (alimenti e varianti, `0011_foods`) in produzione; passi 3, 4 e 5 in produzione (passo 5: versione `d812e201`, solo codice). Fase 8 completa e rivista (vedi sotto).
 - Rimandato: rivedere la UI della sezione Diario (da riprendere dopo la Fase 8, chiedendo all'utente cosa vuole cambiare).
@@ -447,6 +447,7 @@ Segnalazione dell'utente: uno scontrino Eurospin dava sempre "Risposta AI in un 
 - Prova reale ×5: risposta valida, somma delle righe = totale stampato (28,64 €), omaggio su "PISELLI MEDI 400g". Eval sugli scontrini etichettati: 100% (la catena di rossotono letta "TOSSOtonò" una volta, variabilità già nota; ripetuta → 100%).
 - Foto in `fixtures/receipts/scan-2026-12-17/` (gitignored), senza `expected.json`: da etichettare per aggiungerla all'eval.
 - Test: 549 Vitest, 68 e2e. Mutazioni (sconto mai agganciato; importo non controllato) rilevate. Nessuna migrazione.
+- In produzione dal 2026-12-17 (solo codice): `main` a `030fcd2`, deploy (versione `10a92d50`), smoke test (`/`, `/api/me`, GET e POST `/api/receipts/scan`) → 302.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").
