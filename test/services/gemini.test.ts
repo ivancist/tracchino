@@ -54,8 +54,17 @@ describe("Gemini client", () => {
   });
 
   it("rejects output that doesn't match the schema", async () => {
-    const f = fakeFetch(() => ok({ ...receipt, lines: [{ rawText: "", priceCents: -5 }] }));
+    const f = fakeFetch(() => ok({ ...receipt, lines: [{ rawText: "", priceCents: 5 }] }));
     await expect(gemini(f.fn).extract(image)).rejects.toThrow("formato inatteso");
+  });
+
+  // Real case (Eurospin, 2026-12-17): "OMAGGIO APP PISELL -0,89" at the bottom came back as a product at -89 and the
+  // whole scan was rejected. A negative amount is a discount row, never a reason to fail.
+  it("turns a negative amount into a discount row instead of rejecting the receipt", async () => {
+    const omaggio = { kind: "product", rawText: "OMAGGIO APP PISELL", priceCents: -89, discountCents: 89, quantity: null, unitPriceCents: null, amountGrams: null };
+    const f = fakeFetch(() => ok({ ...receipt, lines: [...receipt.lines, omaggio] }));
+    const out = await gemini(f.fn).extract(image);
+    expect(out.lines[1]).toMatchObject({ kind: "discount", rawText: "OMAGGIO APP PISELL", priceCents: 89 });
   });
 
   it("drops product choices outside each line's own candidates", async () => {

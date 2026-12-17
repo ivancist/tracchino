@@ -1,7 +1,7 @@
 # Stato di avanzamento
 
 Leggere questo file all'inizio di una nuova sessione, insieme a `CLAUDE.md` e `PLAN.md`.
-Ultimo aggiornamento: 2026-10-12 (suggerimenti; piano alimenti e varianti)
+Ultimo aggiornamento: 2026-12-17 (scansione: sconti e omaggi lontani dal prodotto)
 
 ## Riprendere da qui
 
@@ -434,6 +434,19 @@ Richiesta dell'utente: i valori trovati dal barcode o scritti a mano devono vale
 - Form: al posto delle due scelte, testo "Quelli di «X»…"; scrivere un valore (o importarlo da OFF, anche dopo aver scelto l'alimento) lo rende "Solo per questo prodotto" con "Usa quelli dell'alimento"; "Modifica per tutti i prodotti" con avviso e "Annulla".
 - In produzione dal 2026-10-25 (solo codice): fast-forward di `main` a `f51e065`, deploy (versione `1701ebe7`), smoke test → 302.
 - Test: 545 Vitest (prodotto nuovo con valori OFF o trovato per nome → propri; modifica → propri, con `updateFood` → alimento; "Pezzo"), 68 e2e (anche barcode OFF finto dopo la scelta dell'alimento). Mutazione (regola tolta) rilevata da 3 test. Trovato dall'e2e a 360 px: il pulsante con il nome dell'alimento sbordava, etichette accorciate. Nessuna migrazione.
+
+## Scansione: sconti e omaggi lontani dal prodotto (branch `scan-discount-lines`, 2026-12-17)
+
+Segnalazione dell'utente: uno scontrino Eurospin dava sempre "Risposta AI in un formato inatteso".
+- Causa (riprodotta con la foto vera, compressa in JPEG come fa Safari): la riga "OMAGGIO APP PISELL -0,89", stampata in fondo e non subito dopo "PISELLI MEDI 400g", tornava come prodotto a −89 centesimi e la validazione Zod rifiutava tutto lo scontrino (3 volte su 4 in JPEG; in WebP quasi mai).
+- Correzione:
+  - prompt e schema: `kind: "discount"` per sconti, omaggi e buoni lontani dal prodotto, con importo positivo;
+  - `extractedLine`: un importo negativo diventa una riga di sconto invece di far fallire la scansione;
+  - `attachDiscountLines` (`worker/services/scan-lines.ts`): lo sconto va al prodotto più simile nel testo che costa almeno lo sconto (a parità vince l'importo uguale, cioè l'omaggio); se non ne nomina nessuno si scarta e la revisione segnala la somma diversa dal totale;
+  - log dei soli percorsi dei campi rifiutati, senza valori.
+- Prova reale ×5: risposta valida, somma delle righe = totale stampato (28,64 €), omaggio su "PISELLI MEDI 400g". Eval sugli scontrini etichettati: 100% (la catena di rossotono letta "TOSSOtonò" una volta, variabilità già nota; ripetuta → 100%).
+- Foto in `fixtures/receipts/scan-2026-12-17/` (gitignored), senza `expected.json`: da etichettare per aggiungerla all'eval.
+- Test: 549 Vitest, 68 e2e. Mutazioni (sconto mai agganciato; importo non controllato) rilevate. Nessuna migrazione.
 
 ## Tutte le fasi del piano sono in produzione. Ancora aperto
 1. Più scontrini reali per l'eval (obiettivo 5–10: catene diverse, sconti, prodotti a peso, righe "2 X").

@@ -28,8 +28,11 @@ Leggi lo scontrino nella foto e restituisci SOLO dati stampati sullo scontrino, 
     completare le parole tronche ("500m" resta "500m", "POMOD." resta "POMOD."). SENZA prezzo, SENZA aliquota/codice IVA o
     reparto finale e SENZA simboli iniziali che non fanno parte della descrizione (es. "*" che segnala una promozione).
   - priceCents: importo stampato sulla riga, in centesimi (prezzo pieno, prima degli sconti).
-  - discountCents: se subito dopo il prodotto c'è una riga di sconto (SCONTO, PROMO, OFFERTA, importo negativo come "-0,50"), metti qui l'importo POSITIVO dello sconto e NON creare una voce separata. Altrimenti 0.
-  - kind: "product" per un prodotto. "quantity" per una riga di quantità senza descrizione del prodotto (es. "2 PZ x 1,99 EUR/PZ",
+  - discountCents: se SUBITO dopo il prodotto c'è una riga di sconto (SCONTO, PROMO, OFFERTA, importo negativo come "-0,50"), metti qui l'importo POSITIVO dello sconto e NON creare una voce separata. Altrimenti 0.
+  - kind: "product" per un prodotto.
+    "discount" per una riga di sconto, omaggio o buono che NON è subito dopo il suo prodotto (es. "OMAGGIO APP PISELL -0,89"
+    stampata in fondo): voce a sé, nella sua posizione, con rawText = il testo della riga e priceCents = importo POSITIVO
+    dello sconto (89), discountCents = 0, quantity, unitPriceCents e amountGrams null. "quantity" per una riga di quantità senza descrizione del prodotto (es. "2 PZ x 1,99 EUR/PZ",
     "3 X 0,89"): trascrivila come voce a sé, nella sua posizione, con rawText = il testo della riga, priceCents = 0,
     quantity = numero di unità, unitPriceCents = prezzo unitario. Non spostare gli importi: ogni importo resta alla riga su
     cui è stampato (la riga di quantità di solito non ha importo).
@@ -61,7 +64,7 @@ const RECEIPT_SCHEMA = {
       items: {
         type: "object",
         properties: {
-          kind: { type: "string", enum: ["product", "quantity"] },
+          kind: { type: "string", enum: ["product", "quantity", "discount"] },
           rawText: { type: "string" },
           priceCents: { type: "integer" },
           discountCents: { type: "integer" },
@@ -181,7 +184,12 @@ export function createGemini(opts: { apiKey: string; model: string; fetch?: type
       throw new AiError("Risposta AI non leggibile");
     }
     const parsed = validator.safeParse(json);
-    if (!parsed.success) throw new AiError("Risposta AI in un formato inatteso");
+    if (!parsed.success) {
+      // Field paths and codes only, never values (receipt contents).
+      const where = parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}:${i.code}`).join(" ");
+      console.error("ai: unexpected response shape:", where);
+      throw new AiError("Risposta AI in un formato inatteso");
+    }
     return parsed.data;
   }
 

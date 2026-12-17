@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExtractedLine } from "../../worker/services/ai/types";
-import { attachQuantityLines, fixQuantities, mergeDuplicateLines, prepareLines, type ReviewLine } from "../../worker/services/scan-lines";
+import { attachDiscountLines, attachQuantityLines, fixQuantities, mergeDuplicateLines, prepareLines, type ReviewLine } from "../../worker/services/scan-lines";
 
 const line = (rawText: string, priceCents: number, extra: Partial<ExtractedLine> = {}): ExtractedLine => ({
   kind: "product",
@@ -25,6 +25,47 @@ const review = (rawText: string, priceCents: number, extra: Partial<ReviewLine> 
 });
 /** [text, price, discount, packages, pieces, grams] */
 const brief = (lines: ReviewLine[]) => lines.map((l) => [l.rawText, l.priceCents, l.discountCents, l.packages, l.pieces, l.amountGrams]);
+
+const disc = (rawText: string, priceCents: number) => line(rawText, priceCents, { kind: "discount" });
+
+describe("attachDiscountLines", () => {
+  // Eurospin 2026-12-17: the free gift names "PISELL"; "PISELLI 400g" (0,75) costs less than the gift, so it goes to
+  // "PISELLI MEDI 400g" (0,89), 14 lines above.
+  it("attaches a discount printed at the bottom to the product it names, whose amount covers it", () => {
+    const out = attachDiscountLines([
+      line("PISELLI MEDI 400g", 89),
+      line("CECI 400g", 49),
+      line("PISELLI 400g", 75),
+      qty(3, 119),
+      line("TONNO NATURALE 160", 357),
+      disc("OMAGGIO APP PISELL", 89),
+    ]);
+    expect(out.map((l) => [l.rawText, l.discountCents])).toEqual([
+      ["PISELLI MEDI 400g", 89],
+      ["CECI 400g", 0],
+      ["PISELLI 400g", 0],
+      ["3 PZ x", 0],
+      ["TONNO NATURALE 160", 0],
+    ]);
+  });
+
+  it("drops a discount that names no product, or that no product covers", () => {
+    const lines = [line("CECI 400g", 49), line("TONNO", 119)];
+    expect(attachDiscountLines([...lines, disc("SCONTO FIDELITY", 200)]).map((l) => l.discountCents)).toEqual([0, 0]);
+    expect(attachDiscountLines([...lines, disc("SCONTO CECI", 50)]).map((l) => l.discountCents)).toEqual([0, 0]);
+  });
+
+  it("through prepareLines and the merge: the sum matches the printed total", () => {
+    const out = mergeDuplicateLines(
+      prepareLines([line("PISELLI MEDI 400g", 89), line("CECI 400g", 49), line("CECI 400g", 49), disc("OMAGGIO APP PISELL", 89)]),
+    );
+    expect(brief(out)).toEqual([
+      ["PISELLI MEDI 400g", 89, 89, 1, null, null],
+      ["CECI 400g", 98, 0, 2, null, null],
+    ]);
+    expect(out.reduce((s, l) => s + l.priceCents - l.discountCents, 0)).toBe(98);
+  });
+});
 
 describe("attachQuantityLines", () => {
   it("gives a quantity row to the product below when the amount adds up (Eurospin layout)", () => {

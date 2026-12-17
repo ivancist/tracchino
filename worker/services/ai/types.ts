@@ -5,18 +5,28 @@ import { isValidIsoDate } from "../../../shared/dates";
 
 const cents = z.number().int().min(0).max(100_000_00);
 
-export const extractedLine = z.object({
-  /** "quantity": a printed "2 PZ x 1,99 EUR/PZ" row, attached to its product by the Worker (`attachQuantityLines`). */
-  kind: z.enum(["product", "quantity"]).nullish().transform((v) => v ?? "product"),
-  rawText: z.string().trim().min(1).max(120),
-  priceCents: cents,
-  discountCents: cents.nullish().transform((v) => v ?? 0),
+/** Amounts the model may print with their sign ("-0,89"): accepted here, made positive below. */
+const signedCents = z.number().int().min(-100_000_00).max(100_000_00);
+
+export const extractedLine = z
+  .object({
+    /**
+     * "quantity": a printed "2 PZ x 1,99 EUR/PZ" row, attached to its product by the Worker (`attachQuantityLines`).
+     * "discount": a discount or free gift printed away from its product ("OMAGGIO APP PISELL -0,89" at the bottom),
+     * attached by the Worker (`attachDiscountLines`); priceCents is the discount.
+     */
+    kind: z.enum(["product", "quantity", "discount"]).nullish().transform((v) => v ?? "product"),
+    rawText: z.string().trim().min(1).max(120),
+    priceCents: signedCents,
+    discountCents: signedCents.nullish().transform((v) => Math.abs(v ?? 0)),
   /** Units bought, when printed: a quantity row "2 PZ x 1,99 EUR/PZ", or "2 X 1,29" on the product line → 2. */
   quantity: z.number().int().positive().max(999).nullish().transform((v) => v ?? null),
   /** Unit price of that quantity ("1,99 EUR/PZ" → 199): lets the Worker check which product the quantity belongs to. */
   unitPriceCents: cents.nullish().transform((v) => v || null),
-  amountGrams: z.number().int().positive().max(100_000).nullish().transform((v) => v ?? null),
-});
+    amountGrams: z.number().int().positive().max(100_000).nullish().transform((v) => v ?? null),
+  })
+  // A negative amount is a discount, whatever kind the model gave it: it must never reject the whole receipt.
+  .transform((l) => (l.priceCents < 0 ? { ...l, kind: "discount" as const, priceCents: -l.priceCents } : l));
 
 export const extractedReceipt = z.object({
   store: z.object({
